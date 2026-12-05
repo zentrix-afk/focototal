@@ -1,17 +1,347 @@
-// Import the functions you need from the SDKs you need
-import { initializeApp } from "firebase/app";
-// TODO: Add SDKs for Firebase products that you want to use
-// https://firebase.google.com/docs/web/setup#available-libraries
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>FocoTotal</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap">
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-// Your web app's Firebase configuration
-const firebaseConfig = {
-  apiKey: "AIzaSyAO97_DYI-RrgP8p49BIGMhoNANq0OUzO4",
-  authDomain: "focototal-f746b.firebaseapp.com",
-  projectId: "focototal-f746b",
-  storageBucket: "focototal-f746b.firebasestorage.app",
-  messagingSenderId: "1051514863482",
-  appId: "1:1051514863482:web:54524bae627f75943a60c3"
-};
+        const firebaseConfig = {
+          apiKey: "AIzaSyAO97_DYI-RrgP8p49BIGMhoNANq0OUzO4",
+          authDomain: "focototal-f746b.firebaseapp.com",
+          projectId: "focototal-f746b",
+          storageBucket: "focototal-f746b.firebasestorage.app",
+          messagingSenderId: "1051514863482",
+          appId: "1:1051514863482:web:54524bae627f75943a60c3"
+        };
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let currentUser = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            setupAuthHandlers();
+            setupTimerHandlers();
+        });
+
+        function setupAuthHandlers() {
+            const authForm = document.getElementById('auth-form');
+            if (authForm) {
+                authForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const email = document.getElementById('email').value;
+                    const password = document.getElementById('password').value;
+                    const isSignup = document.getElementById('auth-submit').dataset.mode === 'signup';
+                    
+                    try {
+                        if (isSignup) {
+                            await createUserWithEmailAndPassword(auth, email, password);
+                        } else {
+                            await signInWithEmailAndPassword(auth, email, password);
+                        }
+                    } catch (error) {
+                        alert("Error: " + error.message);
+                    }
+                });
+            }
+
+            onAuthStateChanged(auth, async (user) => {
+                currentUser = user;
+                if (user) {
+                    showAppScreen();
+                    await loadUserData();
+                } else {
+                    showAuthScreen();
+                }
+            });
+        }
+
+        function showAuthScreen() {
+            document.getElementById('auth-screen').style.display = 'flex';
+            document.getElementById('app-screen').style.display = 'none';
+        }
+
+        function showAppScreen() {
+            document.getElementById('auth-screen').style.display = 'none';
+            document.getElementById('app-screen').style.display = 'flex';
+        }
+
+        async function loadUserData() {
+            if (!currentUser) return;
+            const docRef = doc(db, 'users', currentUser.uid);
+            const docSnap = await getDoc(docRef);
+            if (!docSnap.exists()) {
+                await setDoc(docRef, { email: currentUser.email, points: 0 });
+            }
+        }
+
+        function setupTimerHandlers() {
+            const startBtn = document.getElementById('start-btn');
+            if(startBtn) {
+                startBtn.addEventListener('click', () => {
+                    alert("Temporizador iniciado");
+                });
+            }
+            const logoutBtn = document.getElementById('logout-btn');
+            if(logoutBtn) {
+                logoutBtn.addEventListener('click', () => signOut(auth));
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+        }
+        body {
+            font-family: 'Fredoka', cursive;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .container {
+            width: 100%;
+            max-width: 400px;
+            padding: 20px;
+        }
+        .card {
+            background-color: var(--card);
+            padding: 24px;
+            border-radius: 16px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+        }
+        input {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            background: #0f2d7;
+            color: white;
+            box-sizing: border-box;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="auth-screen" class="container">
+        <div class="card">
+            <h2>FocoTotal</h2>
+            <form id="auth-form">
+                <input type="email" id="email" placeholder="Correo electrónico" required>
+                <input type="password" id="password" placeholder="Contraseña" required>
+                <button type="submit" id="auth-submit" data-mode="login">Iniciar Sesión</button>
+            </form>
+            <button onclick="const btn = document.getElementById('auth-submit'); const isUp = btn.dataset.mode === 'signup'; btn.dataset.mode = isUp ? 'login' : 'signup'; btn.innerText = isUp ? 'Iniciar Sesión' : 'Crear Cuenta';">
+                ¿No tienes cuenta? Cambiar a Registro
+            </button>
+        </div>
+    </div>
+
+    <div id="app-screen" class="container" style="display: none;">
+        <div class="card">
+            <h1>Panel de FocoTotal</h1>
+            <p>¡Bienvenido! Ya puedes concentrarte.</p>
+            <button id="start-btn">Iniciar Sesión de Foco</button>
+            <button id="logout-btn" style="background-color: #ef4444;">Cerrar Sesión</button>
+        </div>
+    </div>
+
+</body>
+</html><!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>FocoTotal</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap">
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+          apiKey: "AIzaSyAO97_DYI-RrgP8p49BIGMhoNANq0OUzO4",
+          authDomain: "focototal-f746b.firebaseapp.com",
+          projectId: "focototal-f746b",
+          storageBucket: "focototal-f746b.firebasestorage.app",
+          messagingSenderId: "1051514863482",
+          appId: "1:1051514863482:web:54524bae627f75943a60c3"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let currentUser = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            setupAuthHandlers();
+            setupTimerHandlers();
+        });
+
+        function setupAuthHandlers() {
+            const authForm = document.getElementById('auth-form');
+            if (authForm) {
+                authForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const email = document.getElementById('email').value;
+                    const password = document.getElementById('password').value;
+                    const isSignup = document.getElementById('auth-submit').dataset.mode === 'signup';
+                    
+                    try {
+                        if (isSignup) {
+                            await createUserWithEmailAndPassword(auth, email, password);
+                        } else {
+                            await signInWithEmailAndPassword(auth, email, password);
+                        }
+                    } catch (error) {
+                        alert("Error: " + error.message);
+                    }
+                });
+            }
+
+            onAuthStateChanged(auth, async (user) => {
+                currentUser = user;
+                if (user) {
+                    showAppScreen();
+                    await loadUserData();
+                } else {
+                    showAuthScreen();
+                }
+            });
+        }
+
+        function showAuthScreen() {
+            document.getElementById('auth-screen').style.display = 'flex';
+            document.getElementById('app-screen').style.display = 'none';
+        }
+
+        function showAppScreen() {
+            document.getElementById('auth-screen').style.display = 'none';
+            document.getElementById('app-screen').style.display = 'flex';
+        }
+
+        async function loadUserData() {
+            if (!currentUser) return;
+            const docRef = doc(db, 'users', currentUser.uid);
+            const docSnap = await getDoc(docRef);
+            if (!docSnap.exists()) {
+                await setDoc(docRef, { email: currentUser.email, points: 0 });
+            }
+        }
+
+        function setupTimerHandlers() {
+            const startBtn = document.getElementById('start-btn');
+            if(startBtn) {
+                startBtn.addEventListener('click', () => {
+                    alert("Temporizador iniciado");
+                });
+            }
+            const logoutBtn = document.getElementById('logout-btn');
+            if(logoutBtn) {
+                logoutBtn.addEventListener('click', () => signOut(auth));
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+        }
+        body {
+            font-family: 'Fredoka', cursive;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .container {
+            width: 100%;
+            max-width: 400px;
+            padding: 20px;
+        }
+        .card {
+            background-color: var(--card);
+            padding: 24px;
+            border-radius: 16px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+        }
+        input {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            background: #0f2d7;
+            color: white;
+            box-sizing: border-box;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="auth-screen" class="container">
+        <div class="card">
+            <h2>FocoTotal</h2>
+            <form id="auth-form">
+                <input type="email" id="email" placeholder="Correo electrónico" required>
+                <input type="password" id="password" placeholder="Contraseña" required>
+                <button type="submit" id="auth-submit" data-mode="login">Iniciar Sesión</button>
+            </form>
+            <button onclick="const btn = document.getElementById('auth-submit'); const isUp = btn.dataset.mode === 'signup'; btn.dataset.mode = isUp ? 'login' : 'signup'; btn.innerText = isUp ? 'Iniciar Sesión' : 'Crear Cuenta';">
+                ¿No tienes cuenta? Cambiar a Registro
+            </button>
+        </div>
+    </div>
+
+    <div id="app-screen" class="container" style="display: none;">
+        <div class="card">
+            <h1>Panel de FocoTotal</h1>
+            <p>¡Bienvenido! Ya puedes concentrarte.</p>
+            <button id="start-btn">Iniciar Sesión de Foco</button>
+            <button id="logout-btn" style="background-color: #ef4444;">Cerrar Sesión</button>
+        </div>
+    </div>
+
+</body>
+</html>
