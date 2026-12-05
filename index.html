@@ -35,7 +35,6 @@ input,select,textarea{background:var(--cd2);color:var(--tx);border:1px solid var
 .mt2{margin-top:8px}.mt3{margin-top:12px}.mb2{margin-bottom:8px}.mb3{margin-bottom:12px}.wfull{width:100%}
 .tabular{font-variant-numeric:tabular-nums}
 
-/* Barra inferior estilo cápsula/línea con iconos limpios */
 .nav{position:fixed;left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;background:color-mix(in srgb,var(--cd) 92%,#0d0a1c);backdrop-filter:blur(12px);border:1px solid var(--bd);border-radius:999px;box-shadow:0 12px 32px #0008;padding:6px 10px}
 .nav-in{max-width:920px;margin:0 auto;display:grid;grid-template-columns:repeat(7,1fr);gap:4px;align-items:center}
 .nb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:.72rem;font-weight:800;padding:8px 6px;color:var(--tx);opacity:.78;border:0;background:transparent;border-radius:999px;cursor:pointer;transition:background .15s,color .15s,opacity .15s}
@@ -72,7 +71,6 @@ table{width:100%;border-collapse:collapse}
 th,td{padding:4px;text-align:center}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 
-/* Ocultar insignia flotante de Netlify Drop */
 iframe#netlify-badge, a[href*="netlify.com/drop"] {
   display: none !important;
   visibility: hidden !important;
@@ -101,16 +99,11 @@ import {
 import {
   getFirestore,
   doc,
+  getDoc,
   setDoc,
   onSnapshot
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-// Import the functions you need from the SDKs you need
-import { initializeApp } from "firebase/app";
-// TODO: Add SDKs for Firebase products that you want to use
-// https://firebase.google.com/docs/web/setup#available-libraries
-
-// Your web app's Firebase configuration
 const firebaseConfig = {
   apiKey: "AIzaSyAO97_DYI-RrgP8p49BIGMhoNANq0OUzO4",
   authDomain: "focototal-f746b.firebaseapp.com",
@@ -118,18 +111,6 @@ const firebaseConfig = {
   storageBucket: "focototal-f746b.firebasestorage.app",
   messagingSenderId: "1051514863482",
   appId: "1:1051514863482:web:54524bae627f75943a60c3"
-};
-
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-// =========================================================================
-const firebaseConfig = {
-  apiKey: "TU_API_KEY",
-  authDomain: "TU_PROYECTO.firebaseapp.com",
-  projectId: "TU_PROYECTO",
-  storageBucket: "TU_PROYECTO.firebasestorage.app",
-  messagingSenderId: "TU_SENDER_ID",
-  appId: "TU_APP_ID"
 };
 
 const isFirebaseConfigured = firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith("TU_");
@@ -272,82 +253,125 @@ let curEmail = '';
 let S = null;
 let authMode = 'login';
 let authBusy = false;
-let syncState = 'local'; // 'local' | 'syncing' | 'synced' | 'error'
+let syncState = 'local';
 let saveTimer = null;
 
 function readLocalCache(email) {
   try {
     const raw = localStorage.getItem(DB_KEY);
-    const db = raw ? JSON.parse(raw) : {};
-    return email && db[email] ? db[email] : null;
+    const dbMap = raw ? JSON.parse(raw) : {};
+    return email && dbMap[email] ? dbMap[email] : null;
   } catch { return null; }
 }
 
 function writeLocalCache(email, data) {
   try {
     const raw = localStorage.getItem(DB_KEY);
-    const db = raw ? JSON.parse(raw) : {};
-    db[email] = data;
-    localStorage.setItem(DB_KEY, JSON.stringify(db));
+    const dbMap = raw ? JSON.parse(raw) : {};
+    dbMap[email] = data;
+    localStorage.setItem(DB_KEY, JSON.stringify(dbMap));
   } catch {}
+}
+
+function normalizeState(rawData, email) {
+  const base = defaultData(email);
+  const merged = Object.assign({}, base, rawData || {});
+  merged.email = email;
+  merged.profile = Object.assign({}, base.profile, (rawData && rawData.profile) || {});
+  merged.pet = Object.assign({}, base.pet, (rawData && rawData.pet) || {});
+  merged.pet.own = Array.isArray(merged.pet.own) ? merged.pet.own : [];
+  merged.pet.on = Array.isArray(merged.pet.on) ? merged.pet.on : [];
+  merged.subs = Array.isArray(merged.subs) && merged.subs.length ? merged.subs : base.subs;
+  merged.slots = Array.isArray(merged.slots) && merged.slots.length ? merged.slots : base.slots;
+  merged.grid = (rawData && typeof rawData.grid === 'object' && rawData.grid) ? rawData.grid : base.grid;
+  merged.extras = Array.isArray(merged.extras) ? merged.extras : base.extras;
+  merged.tasks = Array.isArray(merged.tasks) ? merged.tasks : [];
+  merged.exams = Array.isArray(merged.exams) ? merged.exams : [];
+  merged.grades = Array.isArray(merged.grades) ? merged.grades : [];
+  merged.matchLogs = Array.isArray(merged.matchLogs) ? merged.matchLogs : [];
+  merged.examLogs = Array.isArray(merged.examLogs) ? merged.examLogs : [];
+  merged.goals = Array.isArray(merged.goals) ? merged.goals : base.goals;
+  merged.habits = Array.isArray(merged.habits) ? merged.habits : base.habits;
+  merged.diary = (rawData && typeof rawData.diary === 'object' && rawData.diary) ? rawData.diary : {};
+  merged.dates = Array.isArray(merged.dates) ? merged.dates : [];
+  merged.dumps = Array.isArray(merged.dumps) ? merged.dumps : [];
+  merged.dudas = Array.isArray(merged.dudas) ? merged.dudas : [];
+  merged.fired = (rawData && typeof rawData.fired === 'object' && rawData.fired) ? rawData.fired : {};
+  return merged;
 }
 
 function saveAll() {
   if (!curEmail || !S) return;
-  S.matchLogs = S.matchLogs || [];
-  S.examLogs = S.examLogs || [];
+  S = normalizeState(S, curEmail);
   S.updatedAt = Date.now();
   writeLocalCache(curEmail, S);
 
   if (db && curUid) {
     syncState = 'syncing';
+    const badge = $('syncBadge');
+    if (badge) badge.textContent = '⏳ Guardando...';
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
       try {
         await setDoc(doc(db, 'users', curUid), JSON.parse(JSON.stringify(S)), { merge: true });
         syncState = 'synced';
-        const badge = $('syncBadge');
-        if (badge) badge.textContent = '☁️ Sincronizado';
+        const b2 = $('syncBadge');
+        if (b2) b2.textContent = '☁️ Sincronizado';
       } catch (err) {
         console.error(err);
         syncState = 'error';
-        const badge = $('syncBadge');
-        if (badge) badge.textContent = '⚠️ Sin nube';
+        const b2 = $('syncBadge');
+        if (b2) b2.textContent = '⚠️ Sin nube';
       }
-    }, 300);
+    }, 250);
   }
 }
 
-function attachCloudUser(user) {
+async function attachCloudUser(user) {
   curUid = user.uid;
   curEmail = (user.email || '').toLowerCase();
   const cached = readLocalCache(curEmail);
-  if (cached) {
-    S = cached;
-    render();
-  }
+  S = normalizeState(cached, curEmail);
+  authBusy = false;
+  render();
+
   if (unsubDoc) { unsubDoc(); unsubDoc = null; }
   const ref = doc(db, 'users', curUid);
-  unsubDoc = onSnapshot(ref, async snap => {
+
+  try {
+    const snap = await getDoc(ref);
     if (snap.exists()) {
       const cloudData = snap.data();
-      if (!S || (cloudData.updatedAt || 0) >= (S.updatedAt || 0)) {
-        S = Object.assign(defaultData(curEmail), cloudData);
+      if ((cloudData.updatedAt || 0) >= (S.updatedAt || 0)) {
+        S = normalizeState(cloudData, curEmail);
         writeLocalCache(curEmail, S);
-        syncState = 'synced';
-        render();
-        checkSmartNotifications();
       }
     } else {
-      S = cached || defaultData(curEmail);
-      S.email = curEmail;
+      S.updatedAt = Date.now();
+      writeLocalCache(curEmail, S);
       await setDoc(ref, JSON.parse(JSON.stringify(S)));
+    }
+    syncState = 'synced';
+    render();
+    checkSmartNotifications();
+  } catch (err) {
+    console.error(err);
+    syncState = 'error';
+    render();
+  }
+
+  unsubDoc = onSnapshot(ref, snap => {
+    if (!snap.exists()) return;
+    const cloudData = snap.data();
+    if ((cloudData.updatedAt || 0) > (S?.updatedAt || 0)) {
+      S = normalizeState(cloudData, curEmail);
+      writeLocalCache(curEmail, S);
       syncState = 'synced';
       render();
+      checkSmartNotifications();
     }
   }, err => {
     console.error(err);
-    toast('Error al conectar con la nube. Revisa las reglas de Firestore.');
   });
 }
 
@@ -360,16 +384,16 @@ if (auth) {
       curUid = '';
       curEmail = '';
       S = null;
+      authBusy = false;
       render();
     }
   });
 } else {
-  // Respaldo local si aún no se ha pegado firebaseConfig
   try {
     const saved = localStorage.getItem(SES_KEY);
     if (saved) {
       curEmail = saved;
-      S = readLocalCache(saved);
+      S = normalizeState(readLocalCache(saved), saved);
     }
   } catch {}
 }
@@ -444,6 +468,20 @@ function triggerAlert({ title, body, goTab, goSub }) {
   renderAlert();
   pushSystemNotif(title, body);
   saveAll();
+}
+
+function renderAlert() {
+  if (!AL) { $('al').innerHTML = ''; return; }
+  $('al').innerHTML = `
+    <div class="ov"><div class="c" style="width:100%;max-width:440px;border-color:var(--ac)">
+      <h2 class="fd mb2">${esc(AL.title)}</h2>
+      <p class="mu mb3">${esc(AL.body)}</p>
+      <div class="flex">
+        <button class="b bp" data-a="al_go">Ir ahora</button>
+        <button class="b" data-a="al_close">Cerrar</button>
+      </div>
+    </div></div>
+  `;
 }
 
 const NN = ['', 'Ruido marrón', 'Lluvia', 'Ruido blanco'];
@@ -1573,7 +1611,7 @@ function renderOv() {
         <div class="mu" style="font-size:1.1rem">${RUN.brk ? 'Descanso breve' : 'Toca hacer...'}</div>
         <h2 class="fd" style="font-size:2rem;margin:6px 0">${RUN.brk ? 'Respira y bebe agua' : esc(it.t)}</h2>
         ${s && !RUN.brk ? `<span class="tag" style="background:${s.c}33;color:${s.c}">${esc(s.n)}</span>` : ''}
-        <div class="fd tabular" style="font-size:4.2rem;font-weight:700;margin:18px 0">${mmss(curSec)}</div>
+        <div class="fd tabular rtv" style="font-size:4.2rem;font-weight:700;margin:18px 0">${mmss(curSec)}</div>
         ${RUN.free && !RUN.brk ? `<div class="mu mb2" style="font-size:.82rem">Minutos indefinidos · a tu ritmo</div>` : ''}
         ${RUN.over && !RUN.free ? `<div style="color:#ff8a8a;font-weight:800;margin-bottom:10px">Se acabó el tiempo. ¿Cómo vas?</div>` : ''}
         ${RUN.brk
@@ -1643,7 +1681,7 @@ function navIcon(k) {
     notas: '<path d="M22 9L12 4 2 9l10 5 10-5z"/><path d="M6 11.5V16c0 1.8 2.7 3.5 6 3.5s6-1.7 6-3.5v-4.5"/>',
     metas: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
     dia: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
-    ajus: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'
+    ajus: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06-.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06-.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'
   };
   return `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[k] || ''}</svg>`;
 }
@@ -1661,7 +1699,7 @@ function render() {
 
   $('fabBtn').style.display = 'flex';
   const views = { hoy: viewHoy, rut: viewRut, est: viewEst, notas: viewNotas, metas: viewMetas, dia: viewDia, ajus: viewAjus };
-  const syncLabel = syncState === 'synced' ? '☁️ Sincronizado' : (syncState === 'syncing' ? '⏳ Guardando...' : '📱 Local');
+  const syncLabel = syncState === 'synced' ? '☁️ Sincronizado' : (syncState === 'syncing' ? '⏳ Guardando...' : (syncState === 'error' ? '⚠️ Sin nube' : '📱 Local'));
   $('app').innerHTML = `
     <header class="flex between mb3">
       <h1 class="fd" style="font-size:1.7rem">Foco<span style="color:var(--ac)">Total</span></h1>
@@ -1683,7 +1721,6 @@ function render() {
 function fireExitSchoolNotification(forceTest) {
   if (!S) return;
   const t = today();
-  const g = S.profile.gender;
   const todayExams = (S.exams || []).filter(e => e.d === t);
   if (todayExams.length) {
     const names = todayExams.map(e => sub(e.s).n + ' (' + e.t + ')').join(', ');
@@ -1709,14 +1746,12 @@ function checkSmartNotifications() {
   const t = today();
   const curMin = now.getHours() * 60 + now.getMinutes();
 
-  // 1. Al salir del instituto (lunes a viernes a partir de S.out, incluso si abres el móvil unos minutos después)
   if (wdOf(now) < 5 && curMin >= tm(S.out) && !S.fired['out_' + t]) {
     S.fired['out_' + t] = true;
     fireExitSchoolNotification(false);
     return;
   }
 
-  // 2. Cada cambio de tarea / bloque en la rutina de hoy
   const todayItems = (S.plan?.items || []).filter(i => i.date === t);
   if (todayItems.length) {
     const active = todayItems.find(i => !i.done && curMin >= i.s && (i.e <= i.s || curMin < i.e));
@@ -1724,371 +1759,432 @@ function checkSmartNotifications() {
     if (S.fired['blk_' + t] !== activeKey && active) {
       S.fired['blk_' + t] = activeKey;
       triggerAlert({
-        title: 'Cambio de tarea · ' + ft(active.s),
+        title: 'Cambio de bloque · ' + ft(active.s),
         body: 'Ahora toca: ' + active.t,
         goTab: 'hoy'
       });
-      return;
     }
   }
+}
 
-  // 3. Al final del partido
-  if (S.profile.sportComp && S.plan?.items) {
-    const postItem = S.plan.items.find(i => i.date === t && i.t.startsWith('Ducha post-partido') && curMin >= i.e);
-    if (postItem && !S.fired['match_' + t]) {
-      S.fired['match_' + t] = true;
-      triggerAlert({
-        title: S.profile.name + ', ¿cómo te ha ido el partido?',
-        body: 'El partido ha terminado. Apunta rival, resultado y sensaciones en el Diario de básquet.',
-        goTab: 'dia',
-        goSub: 'basquet'
-      });
-      return;
-    }
-  }
+setInterval(checkSmartNotifications, 60000);
 
-  // 4. Los viernes por la noche
-  if (now.getDay() === 5 && now.getHours() >= 20 && !S.fired['fri_' + t]) {
-    S.fired['fri_' + t] = true;
-    W.mode = 'finde';
-    triggerAlert({
-      title: 'Viernes noche · Prepara tu finde',
-      body: '¿Planificamos el sábado' + (S.profile.sportComp ? ', tu partido' : '') + ' y las tareas?',
-      goTab: 'rut'
-    });
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]');
+  if (!b) return;
+  const a = b.dataset.a;
+
+  if (a === 'sw_auth') {
+    authMode = b.dataset.m;
+    render();
     return;
   }
 
-  // 5. Por la noche para escribir el diario
-  const diaryTriggerMin = S.bed ? (tm(S.bed) - 30) : (21 * 60 + 30);
-  if (curMin >= diaryTriggerMin && !S.fired['diary_' + t]) {
-    S.fired['diary_' + t] = true;
-    triggerAlert({
-      title: 'Hora de escribir tu diario, ' + S.profile.name,
-      body: 'Apunta cómo te has sentido, 3 cosas buenas de hoy y qué has aprendido.',
-      goTab: 'dia',
-      goSub: 'normal'
-    });
+  if (a === 'do_login' || a === 'do_reg') {
+    const email = ($('au_email')?.value || '').trim().toLowerCase();
+    const pass = ($('au_pass')?.value || '');
+    if (!email || !email.includes('@')) { toast('Escribe un correo válido'); return; }
+    if (pass.length < 6) { toast('La contraseña debe tener al menos 6 caracteres'); return; }
+
+    if (auth) {
+      authBusy = true;
+      render();
+      try {
+        if (a === 'do_reg') {
+          await createUserWithEmailAndPassword(auth, email, pass);
+          toast('Cuenta creada');
+        } else {
+          await signInWithEmailAndPassword(auth, email, pass);
+          toast('Sesión iniciada');
+        }
+      } catch (err) {
+        authBusy = false;
+        render();
+        const code = err?.code || '';
+        if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')) {
+          toast('Correo o contraseña incorrectos');
+        } else if (code.includes('email-already-in-use')) {
+          toast('Ese correo ya tiene cuenta. Pulsa "Iniciar sesión".');
+        } else {
+          toast('Error de acceso: ' + (err?.message || code));
+        }
+      }
+      return;
+    }
+
+    const dbMap = JSON.parse(localStorage.getItem(DB_KEY) || '{}');
+    if (a === 'do_reg') {
+      if (dbMap[email]) { toast('Ya existe una cuenta con ese correo'); return; }
+      dbMap[email] = defaultData(email);
+      dbMap[email].pass = pass;
+      localStorage.setItem(DB_KEY, JSON.stringify(dbMap));
+    } else {
+      if (!dbMap[email] || dbMap[email].pass !== pass) { toast('Correo o contraseña incorrectos'); return; }
+    }
+    curEmail = email;
+    localStorage.setItem(SES_KEY, email);
+    S = normalizeState(dbMap[email], email);
+    render();
+    return;
   }
-}
 
-function renderAlert() {
-  $('al').innerHTML = AL ? `
-    <div style="position:fixed;top:14px;left:14px;right:14px;z-index:70;max-width:460px;margin:0 auto;border-color:var(--ac);box-shadow:0 14px 40px #000b" class="c">
-      <h3 class="fd mb2" style="font-size:1.1rem">🔔 ${esc(AL.title)}</h3>
-      <p class="mu mb2" style="font-size:.88rem">${esc(AL.body)}</p>
-      <div class="flex">
-        ${AL.goTab ? `<button class="b bp bsm" data-a="al_go" data-t="${AL.goTab}" data-sub="${AL.goSub || ''}">Ir ahora</button>` : ''}
-        <button class="b bsm" data-a="al_ok">Cerrar</button>
-      </div>
-    </div>` : '';
-}
+  if (!S) return;
 
-function friendlyAuthError(code) {
-  if (code === 'auth/email-already-in-use') return 'Ese correo ya tiene cuenta. Pulsa en Iniciar sesión.';
-  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') return 'Correo o contraseña incorrectos.';
-  if (code === 'auth/weak-password') return 'La contraseña debe tener al menos 6 caracteres.';
-  if (code === 'auth/invalid-email') return 'Escribe un correo electrónico válido.';
-  return 'No se pudo completar el acceso (' + (code || 'error') + ').';
-}
-
-const ACT = {
-  sw_auth: e => { authMode = e.dataset.m; renderAuth(); },
-  do_login: async () => {
-    const em = $('au_email').value.trim().toLowerCase();
-    const pw = $('au_pass').value;
-    if (!em || !pw) return toast('Escribe correo y contraseña');
-    if (!auth) {
-      curEmail = em; S = readLocalCache(em) || defaultData(em); writeLocalCache(em, S);
-      try { localStorage.setItem(SES_KEY, em); } catch {}
-      render(); return;
-    }
-    authBusy = true; renderAuth();
-    try {
-      await signInWithEmailAndPassword(auth, em, pw);
-      toast('Sesión iniciada');
-    } catch (err) {
-      toast(friendlyAuthError(err.code));
-    } finally {
-      authBusy = false; render();
-    }
-  },
-  do_reg: async () => {
-    const em = $('au_email').value.trim().toLowerCase();
-    const pw = $('au_pass').value;
-    if (!em || !pw) return toast('Escribe correo y contraseña');
-    if (!auth) {
-      curEmail = em; S = defaultData(em); writeLocalCache(em, S);
-      try { localStorage.setItem(SES_KEY, em); } catch {}
-      render(); return;
-    }
-    authBusy = true; renderAuth();
-    try {
-      const cred = await createUserWithEmailAndPassword(auth, em, pw);
-      S = defaultData(em);
-      await setDoc(doc(db, 'users', cred.user.uid), JSON.parse(JSON.stringify(S)));
-      toast('Cuenta creada y sincronizada en la nube');
-    } catch (err) {
-      toast(friendlyAuthError(err.code));
-      if (err.code === 'auth/email-already-in-use') authMode = 'login';
-    } finally {
-      authBusy = false; render();
-    }
-  },
-  ob_th: e => { syncOnboardingInputs(); S.theme = e.dataset.v; saveAll(); renderOnboarding(); },
-  ob_ac: e => { syncOnboardingInputs(); S.ac = e.dataset.v; saveAll(); renderOnboarding(); },
-  ob_pk: e => { syncOnboardingInputs(); S.pet.k = e.dataset.v; saveAll(); renderOnboarding(); },
-  finish_ob: () => {
+  if (a === 'ob_th') { syncOnboardingInputs(); S.theme = b.dataset.v; saveAll(); render(); return; }
+  if (a === 'ob_ac') { syncOnboardingInputs(); S.ac = b.dataset.v; saveAll(); render(); return; }
+  if (a === 'ob_pk') { syncOnboardingInputs(); S.pet.k = b.dataset.v; saveAll(); render(); return; }
+  if (a === 'finish_ob') {
     syncOnboardingInputs();
     S.setupDone = true;
     saveAll();
-    requestNotifPermission();
-    toast('Perfil guardado en la nube');
     render();
     checkSmartNotifications();
-  },
-  req_notif: () => requestNotifPermission(),
-  test_out_notif: () => fireExitSchoolNotification(true),
-  tab: e => { T = e.dataset.t; render(); },
-  aj: e => { AJ = e.dataset.k; render(); },
-  diasub: e => { DIA_SUB = e.dataset.m; render(); },
-  wmode: e => { W.mode = e.dataset.m; render(); },
-  cday: e => { CAL.sel = e.dataset.d; render(); },
-  cprev: () => { CAL.m--; if (CAL.m < 0) { CAL.m = 11; CAL.y--; } render(); },
-  cnext: () => { CAL.m++; if (CAL.m > 11) { CAL.m = 0; CAL.y++; } render(); },
-  pet: el => {
-    el.classList.remove('jump'); void el.offsetWidth; el.classList.add('jump');
-    const h = document.createElement('span'); h.className = 'ht'; h.style.left = '42%'; h.textContent = '💖';
-    el.appendChild(h); setTimeout(() => h.remove(), 1400);
-  },
-  addt: () => {
-    const t = $('t_n').value.trim();
-    if (!t) return toast('Escribe qué tarea o compromiso tienes');
-    S.tasks.push({
-      id: uid(), t, s: $('t_s').value,
-      p: Number($('t_p').value) || 2,
-      m: Math.max(5, Number($('t_m').value) || 20),
-      fixedTime: $('t_fix').value || ''
-    });
-    saveAll(); render();
-  },
-  delt: e => { S.tasks = S.tasks.filter(x => x.id !== e.dataset.id); saveAll(); render(); },
-  gen: () => { generatePlan(); render(); },
-  iniciamos: () => startIniciamos(),
-  rdone: () => runDone(false),
-  rskip: () => runDone(true),
-  radd: e => runAdd(Number(e.dataset.m) || 5),
-  rmore: () => { RUN.ask = true; renderOv(); },
-  rmgo: () => { const m = Number($('rm_val').value); if (m > 0) runAdd(m); },
-  rfree: () => {
-    RUN.free = !RUN.free;
-    if (RUN.free) RUN.f0 = Date.now() - (RUN.up || 0) * 1000;
-    else RUN.end = Date.now() + RUN.left * 1000;
-    renderOv();
-  },
-  rbrk: () => { RUN.brk = true; RUN.free = false; RUN.btot = 300; RUN.bleft = 300; RUN.end = Date.now() + 300000; RUN.over = false; renderOv(); },
-  rback: () => { RUN.brk = false; RUN.end = Date.now() + RUN.left * 1000; RUN.over = false; renderOv(); },
-  save_match: () => {
-    const opp = $('md_opp').value.trim(), res = $('md_res').value.trim();
-    if (!opp && !res) return toast('Escribe al menos el contrincante o el resultado');
-    S.matchLogs.unshift({
-      id: uid(), date: today(), opp: opp || 'Rival', res: res || '-',
-      pos1: $('md_pos1').value.trim(), pos2: $('md_pos2').value.trim(),
-      emo: $('md_emo').value, imp: $('md_imp').value.trim()
-    });
-    saveAll(); toast('Partido guardado en el diario de básquet'); render();
-  },
-  save_exam_log: () => {
-    const topic = $('ed_topic').value.trim();
-    const note = $('ed_note').value.trim();
-    if (!topic && !note) return toast('Escribe el tema o cómo ha ido el examen');
-    S.examLogs.unshift({
-      id: uid(), date: today(), subId: $('ed_sub').value,
-      topic: topic || 'Examen', feel: $('ed_feel').value,
-      est: $('ed_est').value, note
-    });
-    saveAll(); toast('Examen guardado en el diario de exámenes'); render();
-  },
-  addx: () => {
-    const d = $('e_d').value, t = $('e_t').value.trim() || 'Examen';
-    if (!d) return toast('Elige el día del examen');
-    const sId = $('e_s').value, lvl = Number($('e_lvl').value) || 5;
-    const hasDos = $('e_dos').value, dosLvl = Number($('e_doslvl').value) || 5;
-    const dosDate = $('e_dosd').value || d;
-    S.exams.push({ id: uid(), s: sId, d, hr: $('e_hr').value, t, level: lvl, hasDos, dosDate });
+    return;
+  }
 
-    const blocks = lvl <= 5 ? 4 : 2;
-    const minsPerBlock = lvl <= 5 ? 45 : 30;
-    for (let i = 1; i <= blocks; i++) {
-      S.tasks.push({ id: uid(), t: 'Estudiar ' + sub(sId).n + ' (' + t + ' · bloque ' + i + '/' + blocks + ')', s: sId, p: lvl <= 5 ? 3 : 2, m: minsPerBlock, fixedTime: '' });
-    }
-    if (hasDos === 'si' && dosLvl <= 7) {
-      S.tasks.push({ id: uid(), t: 'Terminar dossier de ' + sub(sId).n + ' (entrega ' + dosDate + ')', s: sId, p: 3, m: 35, fixedTime: '' });
-    }
-    saveAll(); toast('Examen añadido y bloques de estudio creados'); render();
-  },
-  delx: e => { S.exams = S.exams.filter(x => x.id !== e.dataset.id); saveAll(); render(); },
-  put_ex_grade: e => {
-    const ex = S.exams.find(x => x.id === e.dataset.id);
-    const val = parseFloat($('pg_' + ex.id).value);
-    if (isNaN(val)) return toast('Introduce la nota');
-    ex.gradeVal = val;
-    S.grades.push({ id: uid(), s: ex.s, n: ex.t, g: val, cat: 'ex' });
-    saveAll(); toast('Nota guardada y aviso completado'); render();
-  },
-  tg_sub_ex: e => { const s = sub(e.dataset.id); s.hasEx = s.hasEx === false ? true : false; saveAll(); render(); },
-  addg: () => {
-    const val = parseFloat($('g_v').value);
-    if (isNaN(val)) return toast('Pon la nota');
-    S.grades.push({ id: uid(), s: $('g_s').value, n: $('g_n').value.trim() || 'Nota', g: val, cat: $('g_c').value });
+  if (a === 'tab') { T = b.dataset.t; render(); return; }
+  if (a === 'aj') { AJ = b.dataset.k; render(); return; }
+  if (a === 'diasub') { DIA_SUB = b.dataset.m; render(); return; }
+  if (a === 'wmode') { W.mode = b.dataset.m; render(); return; }
+  if (a === 'dump') { OV = 'dump'; renderOv(); return; }
+  if (a === 'blk') { OV = 'block'; renderOv(); return; }
+  if (a === 'co') { clearInterval(RUN?.iv); RUN = null; OV = null; renderOv(); render(); return; }
+  if (a === 'iniciamos') { startIniciamos(); return; }
+
+  if (a === 'al_go') {
+    const goTab = AL?.goTab, goSub = AL?.goSub;
+    AL = null; renderAlert();
+    if (goTab) T = goTab;
+    if (goSub && goTab === 'dia') DIA_SUB = goSub;
+    render();
+    return;
+  }
+  if (a === 'al_close') { AL = null; renderAlert(); return; }
+
+  if (a === 'cprev') { CAL.m--; if (CAL.m < 0) { CAL.m = 11; CAL.y--; } render(); return; }
+  if (a === 'cnext') { CAL.m++; if (CAL.m > 11) { CAL.m = 0; CAL.y++; } render(); return; }
+  if (a === 'cday') { CAL.sel = b.dataset.d; render(); return; }
+
+  if (a === 'pet') {
+    const w = b.closest('.pw');
+    w?.classList.remove('jump'); void w?.offsetWidth; w?.classList.add('jump');
+    const h = document.createElement('div');
+    h.className = 'ht'; h.textContent = '💛';
+    b.appendChild(h); setTimeout(() => h.remove(), 1400);
+    toast(S.pet.name + ' está feliz');
+    return;
+  }
+
+  if (a === 'addt') {
+    const title = ($('t_n')?.value || '').trim();
+    if (!title) return;
+    S.tasks.push({
+      id: uid(), t: title,
+      s: $('t_s')?.value || '',
+      p: Number($('t_p')?.value || 2),
+      m: Math.max(5, Number($('t_m')?.value || 20)),
+      fixedTime: $('t_fix')?.value || '',
+      done: false
+    });
     saveAll(); render();
-  },
-  delg: e => { S.grades = S.grades.filter(x => x.id !== e.dataset.id); saveAll(); render(); },
-  addo: () => { const t = $('o_t').value.trim(); if (t) { S.goals.push({ id: uid(), t, h: [] }); saveAll(); render(); } },
-  delo: e => { S.goals = S.goals.filter(x => x.id !== e.dataset.id); saveAll(); render(); },
-  addh: e => { const t = $('h_' + e.dataset.id).value.trim(); if (t) { S.goals.find(g => g.id === e.dataset.id).h.push({ t, d: false }); saveAll(); render(); } },
-  tgh: e => {
-    const g = S.goals.find(x => x.id === e.dataset.id);
-    g.h[e.dataset.i].d = !g.h[e.dataset.i].d;
-    if (g.h.length && g.h.every(x => x.d)) {
-      S.goals = S.goals.filter(x => x.id !== g.id);
-      pts(25);
-      toast('¡Meta completada! +25 puntos');
-    }
-    saveAll(); render();
-  },
-  addb: () => { const n = $('b_n').value.trim(); if (n) { S.habits.push({ id: uid(), n, l: [], w: Number($('b_w').value) || 7 }); saveAll(); render(); } },
-  delb: e => { S.habits = S.habits.filter(x => x.id !== e.dataset.id); saveAll(); render(); },
-  tgb: e => {
-    const h = S.habits.find(x => x.id === e.dataset.id), t = today();
-    if (h.l.includes(t)) h.l = h.l.filter(x => x !== t);
-    else { h.l.push(t); pts(3); }
-    saveAll(); render();
-  },
-  dmood: e => { S.diary[today()].m = e.dataset.v; saveAll(); render(); },
-  sdia: () => {
-    const x = S.diary[today()];
-    x.g = [0, 1, 2].map(i => $('dg_' + i).value.trim());
-    x.l = $('dl_txt').value.trim();
-    saveAll(); toast('Diario guardado'); render();
-  },
-  setm: e => { clearInterval(TM.iv); const m = Number(e.dataset.m); TM = { ...TM, tot: m * 60, left: m * 60, run: false, pomo: e.dataset.k === 'p', m: e.dataset.k, ph: 'f' }; render(); },
-  tg: () => {
-    ia();
-    if (TM.run) { clearInterval(TM.iv); TM.run = false; }
-    else {
-      TM.end = Date.now() + TM.left * 1000; TM.run = true;
+    return;
+  }
+  if (a === 'delt') { S.tasks = S.tasks.filter(x => x.id !== b.dataset.id); saveAll(); render(); return; }
+  if (a === 'gen') { generatePlan(); render(); return; }
+
+  if (a === 'setm') {
+    clearInterval(TM.iv); TM.run = false;
+    TM.m = b.dataset.k; TM.pomo = TM.m === 'p'; TM.ph = 'f';
+    TM.tot = Number(b.dataset.m) * 60; TM.left = TM.tot;
+    render(); return;
+  }
+  if (a === 'tg') {
+    ia(); TM.run = !TM.run;
+    if (TM.run) {
+      TM.end = Date.now() + TM.left * 1000;
       TM.iv = setInterval(() => {
         TM.left = Math.max(0, Math.round((TM.end - Date.now()) / 1000));
-        if (TM.left === 0) { clearInterval(TM.iv); TM.run = false; chime(); pts(10); }
-        render();
+        if (TM.left === 0) {
+          clearInterval(TM.iv); TM.run = false; chime();
+          if (TM.pomo) {
+            TM.ph = TM.ph === 'f' ? 'b' : 'f';
+            TM.tot = (TM.ph === 'f' ? 25 : 5) * 60; TM.left = TM.tot;
+            if (TM.ph === 'b') pts(5);
+          } else { TM.left = TM.tot; pts(5); }
+          render();
+        } else render();
       }, 500);
-    }
-    render();
-  },
-  rs: () => { clearInterval(TM.iv); TM.run = false; TM.left = TM.tot; render(); },
-  noise: () => { toggleNoise(); render(); },
-  blk: () => { OV = 'block'; renderOv(); },
-  dump: () => { OV = 'dump'; renderOv(); },
-  sd: () => {
-    const t = $('dmp').value.trim();
-    if (t) { S.dumps.unshift({ id: uid(), t }); S.tasks.push({ id: uid(), t, s: '', p: 2, m: 20, fixedTime: '' }); saveAll(); toast('Añadido a tus tareas'); }
-    OV = null; renderOv(); render();
-  },
-  co: () => { if (OV === 'run' && RUN) { clearInterval(RUN.iv); RUN = null; } OV = null; renderOv(); },
-  addslot: () => { S.slots.push('14:30'); saveAll(); render(); },
-  delslot: () => { if (S.slots.length > 1) { S.slots.pop(); saveAll(); render(); } },
-  adds: () => { S.subs.push({ id: uid(), n: 'Nueva', c: '#6366f1', hasEx: true, wEx: 60, wDos: 15, wOtr: 25 }); saveAll(); render(); },
-  dels: e => { S.subs = S.subs.filter(x => x.id !== e.dataset.id); saveAll(); render(); },
-  addex: () => {
-    const n = $('ex_n').value.trim();
-    if (!n) return toast('Pon el nombre de la extraescolar');
-    S.extras.push({ id: uid(), n, day: Number($('ex_d').value), t: $('ex_t').value, dur: Number($('ex_u').value) || 60, mgBefore: Number($('ex_b').value) || 45, mgAfter: Number($('ex_a').value) || 40 });
-    saveAll(); render();
-  },
-  delex: e => { S.extras = S.extras.filter(x => x.id !== e.dataset.id); saveAll(); render(); },
-  set_pk: e => { S.pet.k = e.dataset.v; saveAll(); render(); },
-  buy: e => { const s = SH.find(x => x.id === e.dataset.id); if (S.pet.pts < s.p) return toast('Te faltan puntos'); S.pet.pts -= s.p; S.pet.own.push(s.id); S.pet.on.push(s.id); saveAll(); render(); },
-  wear: e => { const i = e.dataset.id; S.pet.on = S.pet.on.includes(i) ? S.pet.on.filter(x => x !== i) : [...S.pet.on, i]; saveAll(); render(); },
-  theme: e => { S.theme = e.dataset.m; saveAll(); render(); },
-  acc: e => { S.ac = e.dataset.c; saveAll(); render(); },
-  chg_pass: async () => {
-    const p = $('new_pass').value;
-    if (!p || p.length < 6) return toast('Escribe una contraseña de al menos 6 caracteres');
-    if (auth && auth.currentUser) {
-      try {
-        await updatePassword(auth.currentUser, p);
-        toast('Contraseña actualizada en tu cuenta');
-      } catch (err) {
-        toast('Por seguridad, cierra sesión, vuelve a entrar y cambia la contraseña');
-      }
-    }
-  },
-  dl_backup: () => {
-    const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'focototal_' + (S.profile.name || 'cuenta') + '.json';
-    a.click();
-    toast('Copia de seguridad descargada');
-  },
-  imp_data: () => { OV = 'imp'; renderOv(); },
-  do_imp: () => {
-    try {
-      const obj = JSON.parse($('imp_txt').value.trim());
-      obj.email = curEmail;
-      S = obj; saveAll(); OV = null; renderOv(); render(); toast('Datos cargados');
-    } catch { toast('Archivo o texto no válido'); }
-  },
-  logout: async () => {
-    saveAll();
-    if (auth) await signOut(auth);
-    curUid = ''; curEmail = ''; S = null;
-    try { localStorage.removeItem(SES_KEY); } catch {}
-    render();
-  },
-  al_go: e => { T = e.dataset.t; if (e.dataset.sub) DIA_SUB = e.dataset.sub; AL = null; renderAlert(); render(); },
-  al_ok: () => { AL = null; renderAlert(); }
-};
+    } else clearInterval(TM.iv);
+    render(); return;
+  }
+  if (a === 'rs') { clearInterval(TM.iv); TM.run = false; TM.ph = 'f'; TM.left = TM.tot; render(); return; }
+  if (a === 'noise') { toggleNoise(); render(); return; }
 
-document.addEventListener('click', ev => {
-  const el = ev.target.closest('[data-a]');
-  if (el && ACT[el.dataset.a]) ACT[el.dataset.a](el);
+  if (a === 'rdone') { runDone(false); return; }
+  if (a === 'rskip') { runDone(true); return; }
+  if (a === 'radd') { runAdd(Number(b.dataset.m)); return; }
+  if (a === 'rmore') { RUN.ask = !RUN.ask; renderOv(); return; }
+  if (a === 'rmgo') { runAdd(Math.max(1, Number($('rm_val')?.value || 10))); return; }
+  if (a === 'rfree') { RUN.free = !RUN.free; RUN.over = false; if (RUN.free) RUN.f0 = Date.now() - RUN.up * 1000; else RUN.end = Date.now() + RUN.left * 1000; renderOv(); return; }
+  if (a === 'rbrk') { RUN.brk = true; RUN.btot = 300; RUN.bleft = 300; RUN.end = Date.now() + 300000; renderOv(); return; }
+  if (a === 'rback') { RUN.brk = false; RUN.end = Date.now() + RUN.left * 1000; renderOv(); return; }
+
+  if (a === 'sd') {
+    const txt = ($('dmp')?.value || '').trim();
+    if (!txt) return;
+    txt.split(/\n+/).map(x => x.trim()).filter(Boolean).forEach(line => {
+      S.tasks.push({ id: uid(), t: line, s: '', p: 2, m: 20, fixedTime: '', done: false });
+    });
+    S.dumps.unshift({ id: uid(), t: txt, d: today() });
+    OV = null; saveAll(); renderOv(); render(); toast('Pasado a tus tareas'); return;
+  }
+
+  if (a === 'addx') {
+    const sId = $('e_s')?.value, d = $('e_d')?.value, t = ($('e_t')?.value || '').trim();
+    if (!sId || !d || !t) { toast('Completa asignatura, fecha y tema'); return; }
+    const level = Math.min(10, Math.max(1, Number($('e_lvl')?.value || 5)));
+    const hasDos = $('e_dos')?.value || 'no';
+    const dosLvl = Math.min(10, Math.max(1, Number($('e_doslvl')?.value || 5)));
+    const dosDate = $('e_dosd')?.value || d;
+    const hr = $('e_hr')?.value || '1ª hora';
+    S.exams.push({ id: uid(), s: sId, d, hr, t, level, hasDos, dosLvl, dosDate, gradeVal: null });
+
+    const daysLeft = Math.max(1, diffDays(d));
+    const sessions = level <= 5 ? Math.min(4, daysLeft) : Math.min(2, daysLeft);
+    for (let k = 0; k < sessions; k++) {
+      S.tasks.push({
+        id: uid(),
+        t: 'Repasar ' + sub(sId).n + ' (' + t + ')',
+        s: sId,
+        p: level <= 5 ? 3 : 2,
+        m: level <= 5 ? 30 : 20,
+        fixedTime: '',
+        done: false
+      });
+    }
+    if (hasDos === 'si') {
+      S.tasks.push({
+        id: uid(),
+        t: 'Completar dossier de ' + sub(sId).n,
+        s: sId,
+        p: dosLvl <= 5 ? 3 : 2,
+        m: dosLvl <= 5 ? 30 : 20,
+        fixedTime: '',
+        done: false
+      });
+    }
+    saveAll(); render(); toast('Examen guardado y tareas de repaso añadidas'); return;
+  }
+  if (a === 'delx') { S.exams = S.exams.filter(x => x.id !== b.dataset.id); saveAll(); render(); return; }
+  if (a === 'put_ex_grade') {
+    const val = Number($('pg_' + b.dataset.id)?.value);
+    if (isNaN(val) || val < 0 || val > 10) { toast('Pon una nota entre 0 y 10'); return; }
+    const ex = S.exams.find(x => x.id === b.dataset.id);
+    if (ex) {
+      ex.gradeVal = val;
+      S.grades.push({ id: uid(), s: ex.s, n: 'Examen ' + ex.t, g: val, cat: 'ex' });
+    }
+    saveAll(); render(); toast('Nota guardada en la asignatura'); return;
+  }
+  if (a === 'tg_sub_ex') {
+    const s = S.subs.find(x => x.id === b.dataset.id);
+    if (s) { s.hasEx = s.hasEx === false ? true : false; saveAll(); render(); }
+    return;
+  }
+  if (a === 'addg') {
+    const n = ($('g_n')?.value || '').trim(), v = Number($('g_v')?.value);
+    if (!n || isNaN(v)) return;
+    S.grades.push({ id: uid(), s: $('g_s').value, n, g: v, cat: $('g_c').value });
+    saveAll(); render(); return;
+  }
+  if (a === 'delg') { S.grades = S.grades.filter(x => x.id !== b.dataset.id); saveAll(); render(); return; }
+
+  if (a === 'addo') { const t = ($('o_t')?.value || '').trim(); if (!t) return; S.goals.push({ id: uid(), t, h: [] }); saveAll(); render(); return; }
+  if (a === 'delo') { S.goals = S.goals.filter(x => x.id !== b.dataset.id); saveAll(); render(); return; }
+  if (a === 'addh') {
+    const g = S.goals.find(x => x.id === b.dataset.id), inp = $('h_' + b.dataset.id);
+    const t = (inp?.value || '').trim(); if (!g || !t) return;
+    g.h.push({ t, d: false }); saveAll(); render(); return;
+  }
+  if (a === 'tgh') {
+    const g = S.goals.find(x => x.id === b.dataset.id), idx = Number(b.dataset.i);
+    if (!g || !g.h[idx]) return;
+    g.h[idx].d = !g.h[idx].d;
+    if (g.h[idx].d) pts(10);
+    saveAll(); render(); return;
+  }
+  if (a === 'addb') { const n = ($('b_n')?.value || '').trim(); if (!n) return; S.habits.push({ id: uid(), n, l: [], w: Number($('b_w').value) }); saveAll(); render(); return; }
+  if (a === 'delb') { S.habits = S.habits.filter(x => x.id !== b.dataset.id); saveAll(); render(); return; }
+  if (a === 'tgb') {
+    const h = S.habits.find(x => x.id === b.dataset.id), t = today(); if (!h) return;
+    const i = h.l.indexOf(t);
+    if (i >= 0) h.l.splice(i, 1); else { h.l.push(t); pts(5); }
+    saveAll(); render(); return;
+  }
+
+  if (a === 'dmood') { const t = today(); S.diary[t] = S.diary[t] || { m: '', g: ['', '', ''], l: '' }; S.diary[t].m = b.dataset.v; saveAll(); render(); return; }
+  if (a === 'sdia') {
+    const t = today();
+    S.diary[t] = {
+      m: S.diary[t]?.m || '',
+      g: [0, 1, 2].map(i => ($('dg_' + i)?.value || '').trim()),
+      l: ($('dl_txt')?.value || '').trim()
+    };
+    saveAll(); toast('Diario guardado'); return;
+  }
+  if (a === 'save_match') {
+    const opp = ($('md_opp')?.value || '').trim(), res = ($('md_res')?.value || '').trim();
+    if (!opp || !res) { toast('Pon contrincante y resultado'); return; }
+    S.matchLogs.unshift({
+      id: uid(), date: today(), opp, res,
+      pos1: ($('md_pos1')?.value || '').trim(),
+      pos2: ($('md_pos2')?.value || '').trim(),
+      emo: $('md_emo')?.value || '',
+      imp: ($('md_imp')?.value || '').trim()
+    });
+    saveAll(); render(); toast('Partido guardado'); return;
+  }
+  if (a === 'save_exam_log') {
+    const topic = ($('ed_topic')?.value || '').trim();
+    if (!topic) { toast('Indica el tema o examen'); return; }
+    S.examLogs.unshift({
+      id: uid(), date: today(),
+      subId: $('ed_sub')?.value || '',
+      topic,
+      feel: $('ed_feel')?.value || '',
+      est: $('ed_est')?.value || '',
+      note: ($('ed_note')?.value || '').trim()
+    });
+    saveAll(); render(); toast('Guardado en diario de exámenes'); return;
+  }
+
+  if (a === 'addslot') { S.slots.push('14:30'); saveAll(); render(); return; }
+  if (a === 'delslot') { if (S.slots.length > 1) { S.slots.pop(); saveAll(); render(); } return; }
+  if (a === 'adds') { S.subs.push({ id: uid(), n: 'Nueva asignatura', c: '#7cc4ff', hasEx: true, wEx: 60, wDos: 20, wOtr: 20 }); saveAll(); render(); return; }
+  if (a === 'dels') { S.subs = S.subs.filter(x => x.id !== b.dataset.id); saveAll(); render(); return; }
+  if (a === 'addex') {
+    const n = ($('ex_n')?.value || '').trim(); if (!n) return;
+    S.extras.push({
+      id: uid(), n,
+      day: Number($('ex_d')?.value || 0),
+      t: $('ex_t')?.value || '18:15',
+      dur: Number($('ex_u')?.value || 60),
+      mgBefore: Number($('ex_b')?.value || 45),
+      mgAfter: Number($('ex_a')?.value || 40)
+    });
+    saveAll(); render(); return;
+  }
+  if (a === 'delex') { S.extras = S.extras.filter(x => x.id !== b.dataset.id); saveAll(); render(); return; }
+  if (a === 'set_pk') { S.pet.k = b.dataset.v; saveAll(); render(); return; }
+  if (a === 'buy') {
+    const it = SH.find(x => x.id === b.dataset.id);
+    if (!it || S.pet.pts < it.p) { toast('No tienes puntos suficientes'); return; }
+    S.pet.pts -= it.p; S.pet.own.push(it.id); S.pet.on.push(it.id);
+    saveAll(); render(); return;
+  }
+  if (a === 'wear') {
+    const id = b.dataset.id, i = S.pet.on.indexOf(id);
+    if (i >= 0) S.pet.on.splice(i, 1); else S.pet.on.push(id);
+    saveAll(); render(); return;
+  }
+  if (a === 'theme') { S.theme = b.dataset.m; saveAll(); render(); return; }
+  if (a === 'acc') { S.ac = b.dataset.c; saveAll(); render(); return; }
+  if (a === 'chg_pass') {
+    const np = $('new_pass')?.value || '';
+    if (np.length < 6) { toast('Mínimo 6 caracteres'); return; }
+    if (auth?.currentUser) {
+      try {
+        await updatePassword(auth.currentUser, np);
+        toast('Contraseña actualizada en Firebase');
+      } catch (err) { toast('Vuelve a iniciar sesión para cambiar contraseña'); }
+    } else {
+      const dbMap = JSON.parse(localStorage.getItem(DB_KEY) || '{}');
+      if (dbMap[curEmail]) { dbMap[curEmail].pass = np; localStorage.setItem(DB_KEY, JSON.stringify(dbMap)); }
+      toast('Contraseña actualizada');
+    }
+    return;
+  }
+  if (a === 'req_notif') { requestNotifPermission(); return; }
+  if (a === 'test_out_notif') { fireExitSchoolNotification(true); return; }
+  if (a === 'dl_backup') {
+    const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url; link.download = 'focototal_' + today() + '.json';
+    link.click(); URL.revokeObjectURL(url);
+    return;
+  }
+  if (a === 'imp_data') { OV = 'imp'; renderOv(); return; }
+  if (a === 'do_imp') {
+    try {
+      const parsed = JSON.parse($('imp_txt')?.value || '');
+      S = normalizeState(parsed, curEmail);
+      OV = null; saveAll(); renderOv(); render(); toast('Respaldo importado');
+    } catch { toast('JSON no válido'); }
+    return;
+  }
+  if (a === 'logout') {
+    saveAll();
+    if (auth) {
+      await signOut(auth);
+    } else {
+      localStorage.removeItem(SES_KEY);
+      curEmail = ''; S = null; render();
+    }
+    return;
+  }
 });
 
-const CH = {
-  ob_sync: () => syncOnboardingInputs(),
-  ob_g: e => { syncOnboardingInputs(); S.profile.gender = e.value; saveAll(); renderOnboarding(); },
-  w: e => { W[e.dataset.k] = e.value; if (W.mode === 'finde') render(); },
-  slot: e => { S.slots[e.dataset.i] = e.value; saveAll(); },
-  cell: e => { S.grid[e.dataset.k] = e.value; saveAll(); render(); },
-  sn: e => { sub(e.dataset.id).n = e.value; saveAll(); render(); },
-  sc: e => { sub(e.dataset.id).c = e.value; saveAll(); render(); },
-  sw: e => { sub(e.dataset.id)[e.dataset.k] = Number(e.value) || 0; saveAll(); render(); },
-  exn: e => { S.extras.find(x => x.id === e.dataset.id).n = e.value; saveAll(); },
-  exd: e => { S.extras.find(x => x.id === e.dataset.id).day = Number(e.value); saveAll(); },
-  ext: e => { S.extras.find(x => x.id === e.dataset.id).t = e.value; saveAll(); },
-  exu: e => { S.extras.find(x => x.id === e.dataset.id).dur = Number(e.value) || 60; saveAll(); },
-  exb: e => { S.extras.find(x => x.id === e.dataset.id).mgBefore = Number(e.value) || 0; saveAll(); },
-  exa: e => { S.extras.find(x => x.id === e.dataset.id).mgAfter = Number(e.value) || 0; saveAll(); },
-  pn: e => { S.pet.name = e.value || 'Nube'; saveAll(); },
-  pr_name: e => { S.profile.name = e.value || 'Alex'; saveAll(); },
-  pr_age: e => { S.profile.age = Number(e.value) || 15; saveAll(); },
-  pr_course: e => { S.profile.course = e.value; saveAll(); },
-  pr_gender: e => { S.profile.gender = e.value; saveAll(); render(); },
-  pr_sport: e => { S.profile.sportComp = e.value === 'si'; saveAll(); render(); },
-  out: e => { S.out = e.value; saveAll(); },
-  bed: e => { S.bed = e.value; saveAll(); }
-};
-document.addEventListener('change', ev => { const c = ev.target.dataset.c; if (c && CH[c]) CH[c](ev.target); });
-window.addEventListener('beforeunload', () => { if (S && !S.setupDone) syncOnboardingInputs(); saveAll(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) checkSmartNotifications(); });
+document.addEventListener('input', e => {
+  if (!S) return;
+  const el = e.target, c = el.dataset.c;
+  if (!c) return;
+  if (c === 'ob_sync') { syncOnboardingInputs(); return; }
+  if (c === 'pn') { S.pet.name = el.value; saveAll(); }
+  if (c === 'pr_name') { S.profile.name = el.value; saveAll(); }
+  if (c === 'pr_age') { S.profile.age = Number(el.value) || 15; saveAll(); }
+  if (c === 'out') { S.out = el.value; saveAll(); }
+  if (c === 'bed') { S.bed = el.value; saveAll(); }
+  if (c === 'sn') { const s = S.subs.find(x => x.id === el.dataset.id); if (s) { s.n = el.value; saveAll(); } }
+  if (c === 'sc') { const s = S.subs.find(x => x.id === el.dataset.id); if (s) { s.c = el.value; saveAll(); render(); } }
+  if (c === 'sw') {
+    const s = S.subs.find(x => x.id === el.dataset.id);
+    if (s) { s[el.dataset.k] = Number(el.value) || 0; saveAll(); }
+  }
+  if (c === 'slot') { S.slots[Number(el.dataset.i)] = el.value; saveAll(); }
+  if (c === 'exn') { const x = S.extras.find(y => y.id === el.dataset.id); if (x) { x.n = el.value; saveAll(); } }
+  if (c === 'ext') { const x = S.extras.find(y => y.id === el.dataset.id); if (x) { x.t = el.value; saveAll(); } }
+  if (c === 'exu') { const x = S.extras.find(y => y.id === el.dataset.id); if (x) { x.dur = Number(el.value) || 60; saveAll(); } }
+  if (c === 'exb') { const x = S.extras.find(y => y.id === el.dataset.id); if (x) { x.mgBefore = Number(el.value) || 0; saveAll(); } }
+  if (c === 'exa') { const x = S.extras.find(y => y.id === el.dataset.id); if (x) { x.mgAfter = Number(el.value) || 0; saveAll(); } }
+});
+
+document.addEventListener('change', e => {
+  if (!S) return;
+  const el = e.target, c = el.dataset.c;
+  if (!c) return;
+  if (c === 'ob_g' || c === 'ob_sync') { syncOnboardingInputs(); if (c === 'ob_g') render(); return; }
+  if (c === 'pr_course') { S.profile.course = el.value; saveAll(); }
+  if (c === 'pr_gender') { S.profile.gender = el.value; saveAll(); render(); }
+  if (c === 'pr_sport') { S.profile.sportComp = el.value === 'si'; saveAll(); }
+  if (c === 'cell') {
+    if (el.value) S.grid[el.dataset.k] = el.value; else delete S.grid[el.dataset.k];
+    saveAll(); render();
+  }
+  if (c === 'exd') { const x = S.extras.find(y => y.id === el.dataset.id); if (x) { x.day = Number(el.value); saveAll(); } }
+  if (c === 'w') {
+    W[el.dataset.k] = el.value;
+    if (['hasMatch', 'hasOut', 'matchDay', 'outDay'].includes(el.dataset.k)) render();
+  }
+});
+
+document.addEventListener('pointermove', e => {
+  const x = (e.clientX / innerWidth - .5) * 6, y = (e.clientY / innerHeight - .5) * 5;
+  document.documentElement.style.setProperty('--px', x.toFixed(1) + 'px');
+  document.documentElement.style.setProperty('--py', y.toFixed(1) + 'px');
+});
 
 render();
-setInterval(checkSmartNotifications, 10000);
-checkSmartNotifications();
 </script>
 </body>
 </html>
-gemini-code- ... 9376928.html
-Mostrando gemini-code-1796499376928.html.
