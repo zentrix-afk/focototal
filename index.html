@@ -121,8 +121,8 @@ if (isFirebaseConfigured) {
   db = getFirestore(fbApp);
 }
 
-const DB_KEY = 'focototal_accounts_v7';
-const SES_KEY = 'focototal_session_v7';
+const DB_KEY = 'focototal_accounts_v8';
+const SES_KEY = 'focototal_session_v8';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -221,7 +221,7 @@ function defaultData(email) {
   return {
     email,
     setupDone: false,
-    updatedAt: Date.now(),
+    updatedAt: 0,
     profile: { name: 'Alex', course: '4º ESO', age: 15, gender: 'f', sportComp: true },
     theme: 'dark', ac: '#ffd166',
     bed: '22:30', out: '14:45',
@@ -253,8 +253,10 @@ let curEmail = '';
 let S = null;
 let authMode = 'login';
 let authBusy = false;
+let loadingAccount = false;
 let syncState = 'local';
 let saveTimer = null;
+let applyingRemote = false;
 
 function readLocalCache(email) {
   try {
@@ -300,8 +302,32 @@ function normalizeState(rawData, email) {
   return merged;
 }
 
-function saveAll() {
-  if (!curEmail || !S) return;
+async function flushCloudSave(immediate) {
+  if (!curEmail || !S || !db || !curUid || applyingRemote) return;
+  const doWrite = async () => {
+    try {
+      await setDoc(doc(db, 'users', curUid), JSON.parse(JSON.stringify(S)));
+      syncState = 'synced';
+      const b2 = $('syncBadge');
+      if (b2) b2.textContent = '☁️ Sincronizado';
+    } catch (err) {
+      console.error('Error guardando en Firestore:', err);
+      syncState = 'error';
+      const b2 = $('syncBadge');
+      if (b2) b2.textContent = '⚠️ Sin nube';
+      toast('Error guardando en la nube: ' + (err?.code || err?.message || 'sin permisos'));
+    }
+  };
+  clearTimeout(saveTimer);
+  if (immediate) {
+    await doWrite();
+  } else {
+    saveTimer = setTimeout(doWrite, 200);
+  }
+}
+
+function saveAll(immediate) {
+  if (!curEmail || !S || applyingRemote) return;
   S = normalizeState(S, curEmail);
   S.updatedAt = Date.now();
   writeLocalCache(curEmail, S);
@@ -310,28 +336,14 @@ function saveAll() {
     syncState = 'syncing';
     const badge = $('syncBadge');
     if (badge) badge.textContent = '⏳ Guardando...';
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(async () => {
-      try {
-        await setDoc(doc(db, 'users', curUid), JSON.parse(JSON.stringify(S)), { merge: true });
-        syncState = 'synced';
-        const b2 = $('syncBadge');
-        if (b2) b2.textContent = '☁️ Sincronizado';
-      } catch (err) {
-        console.error(err);
-        syncState = 'error';
-        const b2 = $('syncBadge');
-        if (b2) b2.textContent = '⚠️ Sin nube';
-      }
-    }, 250);
+    flushCloudSave(!!immediate);
   }
 }
 
 async function attachCloudUser(user) {
   curUid = user.uid;
   curEmail = (user.email || '').toLowerCase();
-  const cached = readLocalCache(curEmail);
-  S = normalizeState(cached, curEmail);
+  loadingAccount = true;
   authBusy = false;
   render();
 
@@ -340,38 +352,67 @@ async function attachCloudUser(user) {
 
   try {
     const snap = await getDoc(ref);
+    const cached = readLocalCache(curEmail);
+    applyingRemote = true;
     if (snap.exists()) {
       const cloudData = snap.data();
-      if ((cloudData.updatedAt || 0) >= (S.updatedAt || 0)) {
+      // La nube es la fuente principal de la cuenta; solo usa caché local si tiene un timestamp estrictamente más reciente
+      if (cached && (cached.updatedAt || 0) > (cloudData.updatedAt || 0) && cached.setupDone) {
+        S = normalizeState(cached, curEmail);
+        applyingRemote = false;
+        await flushCloudSave(true);
+      } else {
         S = normalizeState(cloudData, curEmail);
+        if (cloudData.setupDone === undefined && (cloudData.habits?.length || cloudData.tasks?.length || cloudData.extras?.length || cloudData.profile?.name !== 'Alex')) {
+          S.setupDone = true;
+        }
         writeLocalCache(curEmail, S);
+        applyingRemote = false;
       }
+      syncState = 'synced';
+    } else if (cached && cached.setupDone) {
+      S = normalizeState(cached, curEmail);
+      applyingRemote = false;
+      await flushCloudSave(true);
     } else {
-      S.updatedAt = Date.now();
-      writeLocalCache(curEmail, S);
+      S = defaultData(curEmail);
+      S.updatedAt = 0;
+      applyingRemote = false;
       await setDoc(ref, JSON.parse(JSON.stringify(S)));
+      syncState = 'synced';
     }
-    syncState = 'synced';
-    render();
-    checkSmartNotifications();
   } catch (err) {
-    console.error(err);
+    applyingRemote = false;
+    console.error('Error leyendo cuenta en Firestore:', err);
+    const cached = readLocalCache(curEmail);
+    S = normalizeState(cached, curEmail);
     syncState = 'error';
-    render();
+    toast('No se pudo cargar de la nube: ' + (err?.code || err?.message || 'error'));
   }
+
+  loadingAccount = false;
+  render();
+  checkSmartNotifications();
 
   unsubDoc = onSnapshot(ref, snap => {
     if (!snap.exists()) return;
     const cloudData = snap.data();
-    if ((cloudData.updatedAt || 0) > (S?.updatedAt || 0)) {
+    const localTs = S?.updatedAt || 0;
+    const cloudTs = cloudData.updatedAt || 0;
+    if (cloudTs > localTs) {
+      applyingRemote = true;
       S = normalizeState(cloudData, curEmail);
       writeLocalCache(curEmail, S);
       syncState = 'synced';
+      applyingRemote = false;
       render();
       checkSmartNotifications();
     }
   }, err => {
-    console.error(err);
+    console.error('Error en tiempo real Firestore:', err);
+    syncState = 'error';
+    const b2 = $('syncBadge');
+    if (b2) b2.textContent = '⚠️ Sin nube';
   });
 }
 
@@ -385,6 +426,7 @@ if (auth) {
       curEmail = '';
       S = null;
       authBusy = false;
+      loadingAccount = false;
       render();
     }
   });
@@ -715,6 +757,17 @@ function runAdd(mins) {
   renderOv();
 }
 
+function renderLoading() {
+  $('fabBtn').style.display = 'none';
+  $('app').innerHTML = `
+    <div style="max-width:440px;margin:48px auto">
+      <div class="c" style="text-align:center">
+        <h1 class="fd" style="font-size:2rem">Foco<span style="color:var(--ac)">Total</span></h1>
+        <p class="mu mt2">Descargando tus hábitos, tareas y datos de <strong>${esc(curEmail)}</strong>...</p>
+      </div>
+    </div>`;
+}
+
 function renderAuth() {
   $('fabBtn').style.display = 'none';
   const isReg = authMode === 'reg';
@@ -722,7 +775,7 @@ function renderAuth() {
     <div style="max-width:440px;margin:32px auto">
       <div class="c" style="text-align:center">
         <h1 class="fd" style="font-size:2.2rem">Foco<span style="color:var(--ac)">Total</span></h1>
-        <p class="mu mb3">${isReg ? 'Crea tu cuenta con tu Gmail para sincronizar portátil y móvil.' : 'Inicia sesión con tu correo y contraseña.'}</p>
+        <p class="mu mb3">${isReg ? 'Crea tu cuenta con tu Gmail para sincronizar portátil y móvil.' : 'Inicia sesión con tu correo y contraseña para abrir tu cuenta.'}</p>
         ${!isFirebaseConfigured ? `
           <div style="background:#ff6b6b22;border:1px solid #ff6b6b;border-radius:14px;padding:10px;font-size:.8rem;margin-bottom:12px;text-align:left">
             ⚠️ <strong>Falta conectar Firebase:</strong> pega tu <code>firebaseConfig</code> en el código para que la cuenta se sincronice entre portátil y móvil.
@@ -1580,7 +1633,8 @@ function viewAjus() {
           <button class="b bsm" data-a="chg_pass">Cambiar contraseña</button>
         </div>
         <div class="flex flex-wrap">
-          <button class="b bp bsm" data-a="req_notif">🔔 Activar avisos en este dispositivo</button>
+          <button class="b bp bsm" data-a="force_sync">☁️ Forzar sincronización ahora</button>
+          <button class="b bsm" data-a="req_notif">🔔 Activar avisos en este dispositivo</button>
           <button class="b bsm" data-a="test_out_notif">🧪 Probar aviso salida insti</button>
           <button class="b bsm" data-a="dl_backup">Descargar respaldo</button>
           <button class="b bsm" data-a="imp_data">Importar respaldo</button>
@@ -1692,6 +1746,7 @@ const TB = [
 ];
 
 function render() {
+  if (loadingAccount) { renderLoading(); return; }
   if (!S) { renderAuth(); return; }
   document.documentElement.dataset.theme = S.theme || 'dark';
   document.documentElement.style.setProperty('--ac', S.ac || '#ffd166');
@@ -1704,7 +1759,7 @@ function render() {
     <header class="flex between mb3">
       <h1 class="fd" style="font-size:1.7rem">Foco<span style="color:var(--ac)">Total</span></h1>
       <div class="flex">
-        <span id="syncBadge" class="b bsm" style="font-size:.74rem">${syncLabel}</span>
+        <span id="syncBadge" class="b bsm" style="font-size:.74rem" data-a="force_sync" title="Pulsa para sincronizar">${syncLabel}</span>
         <span class="b bsm">⭐ ${S.pet.pts}</span>
         <button class="b bsm" data-a="blk">🫧 Me bloqueé</button>
       </div>
@@ -1795,7 +1850,7 @@ document.addEventListener('click', async e => {
           toast('Cuenta creada');
         } else {
           await signInWithEmailAndPassword(auth, email, pass);
-          toast('Sesión iniciada');
+          toast('Abriendo tu cuenta...');
         }
       } catch (err) {
         authBusy = false;
@@ -1830,13 +1885,22 @@ document.addEventListener('click', async e => {
 
   if (!S) return;
 
-  if (a === 'ob_th') { syncOnboardingInputs(); S.theme = b.dataset.v; saveAll(); render(); return; }
-  if (a === 'ob_ac') { syncOnboardingInputs(); S.ac = b.dataset.v; saveAll(); render(); return; }
-  if (a === 'ob_pk') { syncOnboardingInputs(); S.pet.k = b.dataset.v; saveAll(); render(); return; }
+  if (a === 'force_sync') {
+    if (db && curUid) {
+      toast('Sincronizando con la nube...');
+      await flushCloudSave(true);
+      toast(syncState === 'synced' ? '☁️ Cuenta sincronizada' : '⚠️ Error al sincronizar');
+    }
+    return;
+  }
+
+  if (a === 'ob_th') { syncOnboardingInputs(); S.theme = b.dataset.v; saveAll(true); render(); return; }
+  if (a === 'ob_ac') { syncOnboardingInputs(); S.ac = b.dataset.v; saveAll(true); render(); return; }
+  if (a === 'ob_pk') { syncOnboardingInputs(); S.pet.k = b.dataset.v; saveAll(true); render(); return; }
   if (a === 'finish_ob') {
     syncOnboardingInputs();
     S.setupDone = true;
-    saveAll();
+    saveAll(true);
     render();
     checkSmartNotifications();
     return;
@@ -1886,10 +1950,10 @@ document.addEventListener('click', async e => {
       fixedTime: $('t_fix')?.value || '',
       done: false
     });
-    saveAll(); render();
+    saveAll(true); render();
     return;
   }
-  if (a === 'delt') { S.tasks = S.tasks.filter(x => x.id !== b.dataset.id); saveAll(); render(); return; }
+  if (a === 'delt') { S.tasks = S.tasks.filter(x => x.id !== b.dataset.id); saveAll(true); render(); return; }
   if (a === 'gen') { generatePlan(); render(); return; }
 
   if (a === 'setm') {
@@ -1936,7 +2000,7 @@ document.addEventListener('click', async e => {
       S.tasks.push({ id: uid(), t: line, s: '', p: 2, m: 20, fixedTime: '', done: false });
     });
     S.dumps.unshift({ id: uid(), t: txt, d: today() });
-    OV = null; saveAll(); renderOv(); render(); toast('Pasado a tus tareas'); return;
+    OV = null; saveAll(true); renderOv(); render(); toast('Pasado a tus tareas'); return;
   }
 
   if (a === 'addx') {
@@ -1973,9 +2037,9 @@ document.addEventListener('click', async e => {
         done: false
       });
     }
-    saveAll(); render(); toast('Examen guardado y tareas de repaso añadidas'); return;
+    saveAll(true); render(); toast('Examen guardado y tareas de repaso añadidas'); return;
   }
-  if (a === 'delx') { S.exams = S.exams.filter(x => x.id !== b.dataset.id); saveAll(); render(); return; }
+  if (a === 'delx') { S.exams = S.exams.filter(x => x.id !== b.dataset.id); saveAll(true); render(); return; }
   if (a === 'put_ex_grade') {
     const val = Number($('pg_' + b.dataset.id)?.value);
     if (isNaN(val) || val < 0 || val > 10) { toast('Pon una nota entre 0 y 10'); return; }
@@ -1984,45 +2048,45 @@ document.addEventListener('click', async e => {
       ex.gradeVal = val;
       S.grades.push({ id: uid(), s: ex.s, n: 'Examen ' + ex.t, g: val, cat: 'ex' });
     }
-    saveAll(); render(); toast('Nota guardada en la asignatura'); return;
+    saveAll(true); render(); toast('Nota guardada en la asignatura'); return;
   }
   if (a === 'tg_sub_ex') {
     const s = S.subs.find(x => x.id === b.dataset.id);
-    if (s) { s.hasEx = s.hasEx === false ? true : false; saveAll(); render(); }
+    if (s) { s.hasEx = s.hasEx === false ? true : false; saveAll(true); render(); }
     return;
   }
   if (a === 'addg') {
     const n = ($('g_n')?.value || '').trim(), v = Number($('g_v')?.value);
     if (!n || isNaN(v)) return;
     S.grades.push({ id: uid(), s: $('g_s').value, n, g: v, cat: $('g_c').value });
-    saveAll(); render(); return;
+    saveAll(true); render(); return;
   }
-  if (a === 'delg') { S.grades = S.grades.filter(x => x.id !== b.dataset.id); saveAll(); render(); return; }
+  if (a === 'delg') { S.grades = S.grades.filter(x => x.id !== b.dataset.id); saveAll(true); render(); return; }
 
-  if (a === 'addo') { const t = ($('o_t')?.value || '').trim(); if (!t) return; S.goals.push({ id: uid(), t, h: [] }); saveAll(); render(); return; }
-  if (a === 'delo') { S.goals = S.goals.filter(x => x.id !== b.dataset.id); saveAll(); render(); return; }
+  if (a === 'addo') { const t = ($('o_t')?.value || '').trim(); if (!t) return; S.goals.push({ id: uid(), t, h: [] }); saveAll(true); render(); return; }
+  if (a === 'delo') { S.goals = S.goals.filter(x => x.id !== b.dataset.id); saveAll(true); render(); return; }
   if (a === 'addh') {
     const g = S.goals.find(x => x.id === b.dataset.id), inp = $('h_' + b.dataset.id);
     const t = (inp?.value || '').trim(); if (!g || !t) return;
-    g.h.push({ t, d: false }); saveAll(); render(); return;
+    g.h.push({ t, d: false }); saveAll(true); render(); return;
   }
   if (a === 'tgh') {
     const g = S.goals.find(x => x.id === b.dataset.id), idx = Number(b.dataset.i);
     if (!g || !g.h[idx]) return;
     g.h[idx].d = !g.h[idx].d;
     if (g.h[idx].d) pts(10);
-    saveAll(); render(); return;
+    saveAll(true); render(); return;
   }
-  if (a === 'addb') { const n = ($('b_n')?.value || '').trim(); if (!n) return; S.habits.push({ id: uid(), n, l: [], w: Number($('b_w').value) }); saveAll(); render(); return; }
-  if (a === 'delb') { S.habits = S.habits.filter(x => x.id !== b.dataset.id); saveAll(); render(); return; }
+  if (a === 'addb') { const n = ($('b_n')?.value || '').trim(); if (!n) return; S.habits.push({ id: uid(), n, l: [], w: Number($('b_w').value) }); saveAll(true); render(); return; }
+  if (a === 'delb') { S.habits = S.habits.filter(x => x.id !== b.dataset.id); saveAll(true); render(); return; }
   if (a === 'tgb') {
     const h = S.habits.find(x => x.id === b.dataset.id), t = today(); if (!h) return;
     const i = h.l.indexOf(t);
     if (i >= 0) h.l.splice(i, 1); else { h.l.push(t); pts(5); }
-    saveAll(); render(); return;
+    saveAll(true); render(); return;
   }
 
-  if (a === 'dmood') { const t = today(); S.diary[t] = S.diary[t] || { m: '', g: ['', '', ''], l: '' }; S.diary[t].m = b.dataset.v; saveAll(); render(); return; }
+  if (a === 'dmood') { const t = today(); S.diary[t] = S.diary[t] || { m: '', g: ['', '', ''], l: '' }; S.diary[t].m = b.dataset.v; saveAll(true); render(); return; }
   if (a === 'sdia') {
     const t = today();
     S.diary[t] = {
@@ -2030,7 +2094,7 @@ document.addEventListener('click', async e => {
       g: [0, 1, 2].map(i => ($('dg_' + i)?.value || '').trim()),
       l: ($('dl_txt')?.value || '').trim()
     };
-    saveAll(); toast('Diario guardado'); return;
+    saveAll(true); toast('Diario guardado'); return;
   }
   if (a === 'save_match') {
     const opp = ($('md_opp')?.value || '').trim(), res = ($('md_res')?.value || '').trim();
@@ -2042,7 +2106,7 @@ document.addEventListener('click', async e => {
       emo: $('md_emo')?.value || '',
       imp: ($('md_imp')?.value || '').trim()
     });
-    saveAll(); render(); toast('Partido guardado'); return;
+    saveAll(true); render(); toast('Partido guardado'); return;
   }
   if (a === 'save_exam_log') {
     const topic = ($('ed_topic')?.value || '').trim();
@@ -2055,13 +2119,13 @@ document.addEventListener('click', async e => {
       est: $('ed_est')?.value || '',
       note: ($('ed_note')?.value || '').trim()
     });
-    saveAll(); render(); toast('Guardado en diario de exámenes'); return;
+    saveAll(true); render(); toast('Guardado en diario de exámenes'); return;
   }
 
-  if (a === 'addslot') { S.slots.push('14:30'); saveAll(); render(); return; }
-  if (a === 'delslot') { if (S.slots.length > 1) { S.slots.pop(); saveAll(); render(); } return; }
-  if (a === 'adds') { S.subs.push({ id: uid(), n: 'Nueva asignatura', c: '#7cc4ff', hasEx: true, wEx: 60, wDos: 20, wOtr: 20 }); saveAll(); render(); return; }
-  if (a === 'dels') { S.subs = S.subs.filter(x => x.id !== b.dataset.id); saveAll(); render(); return; }
+  if (a === 'addslot') { S.slots.push('14:30'); saveAll(true); render(); return; }
+  if (a === 'delslot') { if (S.slots.length > 1) { S.slots.pop(); saveAll(true); render(); } return; }
+  if (a === 'adds') { S.subs.push({ id: uid(), n: 'Nueva asignatura', c: '#7cc4ff', hasEx: true, wEx: 60, wDos: 20, wOtr: 20 }); saveAll(true); render(); return; }
+  if (a === 'dels') { S.subs = S.subs.filter(x => x.id !== b.dataset.id); saveAll(true); render(); return; }
   if (a === 'addex') {
     const n = ($('ex_n')?.value || '').trim(); if (!n) return;
     S.extras.push({
@@ -2072,23 +2136,23 @@ document.addEventListener('click', async e => {
       mgBefore: Number($('ex_b')?.value || 45),
       mgAfter: Number($('ex_a')?.value || 40)
     });
-    saveAll(); render(); return;
+    saveAll(true); render(); return;
   }
-  if (a === 'delex') { S.extras = S.extras.filter(x => x.id !== b.dataset.id); saveAll(); render(); return; }
-  if (a === 'set_pk') { S.pet.k = b.dataset.v; saveAll(); render(); return; }
+  if (a === 'delex') { S.extras = S.extras.filter(x => x.id !== b.dataset.id); saveAll(true); render(); return; }
+  if (a === 'set_pk') { S.pet.k = b.dataset.v; saveAll(true); render(); return; }
   if (a === 'buy') {
     const it = SH.find(x => x.id === b.dataset.id);
     if (!it || S.pet.pts < it.p) { toast('No tienes puntos suficientes'); return; }
     S.pet.pts -= it.p; S.pet.own.push(it.id); S.pet.on.push(it.id);
-    saveAll(); render(); return;
+    saveAll(true); render(); return;
   }
   if (a === 'wear') {
     const id = b.dataset.id, i = S.pet.on.indexOf(id);
     if (i >= 0) S.pet.on.splice(i, 1); else S.pet.on.push(id);
-    saveAll(); render(); return;
+    saveAll(true); render(); return;
   }
-  if (a === 'theme') { S.theme = b.dataset.m; saveAll(); render(); return; }
-  if (a === 'acc') { S.ac = b.dataset.c; saveAll(); render(); return; }
+  if (a === 'theme') { S.theme = b.dataset.m; saveAll(true); render(); return; }
+  if (a === 'acc') { S.ac = b.dataset.c; saveAll(true); render(); return; }
   if (a === 'chg_pass') {
     const np = $('new_pass')?.value || '';
     if (np.length < 6) { toast('Mínimo 6 caracteres'); return; }
@@ -2119,12 +2183,12 @@ document.addEventListener('click', async e => {
     try {
       const parsed = JSON.parse($('imp_txt')?.value || '');
       S = normalizeState(parsed, curEmail);
-      OV = null; saveAll(); renderOv(); render(); toast('Respaldo importado');
+      OV = null; saveAll(true); renderOv(); render(); toast('Respaldo importado');
     } catch { toast('JSON no válido'); }
     return;
   }
   if (a === 'logout') {
-    saveAll();
+    await flushCloudSave(true);
     if (auth) {
       await signOut(auth);
     } else {
@@ -2164,14 +2228,14 @@ document.addEventListener('change', e => {
   const el = e.target, c = el.dataset.c;
   if (!c) return;
   if (c === 'ob_g' || c === 'ob_sync') { syncOnboardingInputs(); if (c === 'ob_g') render(); return; }
-  if (c === 'pr_course') { S.profile.course = el.value; saveAll(); }
-  if (c === 'pr_gender') { S.profile.gender = el.value; saveAll(); render(); }
-  if (c === 'pr_sport') { S.profile.sportComp = el.value === 'si'; saveAll(); }
+  if (c === 'pr_course') { S.profile.course = el.value; saveAll(true); }
+  if (c === 'pr_gender') { S.profile.gender = el.value; saveAll(true); render(); }
+  if (c === 'pr_sport') { S.profile.sportComp = el.value === 'si'; saveAll(true); }
   if (c === 'cell') {
     if (el.value) S.grid[el.dataset.k] = el.value; else delete S.grid[el.dataset.k];
-    saveAll(); render();
+    saveAll(true); render();
   }
-  if (c === 'exd') { const x = S.extras.find(y => y.id === el.dataset.id); if (x) { x.day = Number(el.value); saveAll(); } }
+  if (c === 'exd') { const x = S.extras.find(y => y.id === el.dataset.id); if (x) { x.day = Number(el.value); saveAll(true); } }
   if (c === 'w') {
     W[el.dataset.k] = el.value;
     if (['hasMatch', 'hasOut', 'matchDay', 'outDay'].includes(el.dataset.k)) render();
