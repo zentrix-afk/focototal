@@ -45,18 +45,18 @@ input,select,textarea{background:var(--cd2);color:var(--tx);border:1px solid var
 .ov{position:fixed;inset:0;z-index:50;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
 .br{width:150px;height:150px;border-radius:50%;background:var(--ac);opacity:.85;margin:18px auto;animation:br 19s infinite}
 @keyframes br{0%{transform:scale(.55)}21%{transform:scale(1)}58%{transform:scale(1)}100%{transform:scale(.55)}}
-.pet,.pet *{transform-box:fill-box}.pet{width:148px;height:auto;overflow:visible;cursor:pointer}
+.pet,.pet *{transform-box:fill-box}.pet{width:168px;height:auto;overflow:visible;cursor:pointer}
 .pb{transform-origin:50% 100%;animation:breath 3.2s ease-in-out infinite}.ph{transform-origin:50% 100%;animation:bob 3.2s ease-in-out infinite}
 .pt{transform-origin:0% 100%;animation:wag 1.3s ease-in-out infinite}.pe{transform-origin:50% 100%;animation:ear 6s infinite}
 .pk{transform-origin:50% 50%;animation:blink 4.6s infinite}.pp{transform:translate(var(--px,0px),var(--py,0px));transition:transform .15s}
-.pw{animation:hop 9s infinite}.jump{animation:jump .7s}
-.ht{position:absolute;bottom:55%;animation:fl 1.4s forwards;pointer-events:none;font-size:1.1rem}
+.pw{position:relative;display:inline-flex;align-items:center;justify-content:center;animation:hop 9s infinite}.jump{animation:jump .7s}
+.ht{position:absolute;top:-10px;right:6px;animation:fl 1.4s forwards;pointer-events:none;font-size:1.15rem}
 @keyframes breath{50%{transform:scale(1.03,.97)}}@keyframes bob{50%{transform:translateY(-3px) rotate(1.2deg)}}
 @keyframes wag{50%{transform:rotate(14deg)}}@keyframes ear{0%,88%,100%{transform:rotate(0)}92%{transform:rotate(-9deg)}96%{transform:rotate(5deg)}}
 @keyframes blink{0%,92%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
 @keyframes hop{0%,90%,100%{transform:translateY(0)}93%{transform:translateY(-12px)}96%{transform:translateY(0)}98%{transform:translateY(-4px)}}
 @keyframes jump{0%{transform:scale(1)}20%{transform:scale(1.1,.88)}50%{transform:translateY(-30px) scale(.94,1.1)}80%{transform:scale(1.1,.88)}100%{transform:scale(1)}}
-@keyframes fl{to{transform:translateY(-80px);opacity:0}}
+@keyframes fl{to{transform:translateY(-65px);opacity:0}}
 .bar-bg{height:9px;border-radius:99px;background:var(--cd2);overflow:hidden}
 .bar-fg{height:100%;border-radius:99px;background:var(--ac);transition:width .25s}
 
@@ -125,8 +125,8 @@ if (isFirebaseConfigured) {
 }
 
 const DB_KEYS_LEGACY = ['focototal_accounts_v9', 'focototal_accounts_v8', 'focototal_accounts_v7'];
-const DB_KEY = 'focototal_accounts_v10';
-const SES_KEY = 'focototal_session_v10';
+const DB_KEY = 'focototal_accounts_v11';
+const SES_KEY = 'focototal_session_v11';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -146,6 +146,11 @@ const fmtDur = mins => {
   return rem + 'm';
 };
 const diffDays = d => Math.round((new Date(d + 'T00:00') - new Date(today() + 'T00:00')) / 864e5);
+const parseNum = v => {
+  if (typeof v === 'number') return v;
+  const n = Number(String(v ?? '').replace(',', '.').trim());
+  return Number.isFinite(n) ? n : NaN;
+};
 
 const DN = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const DL = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -257,7 +262,7 @@ function defaultData(email) {
     updatedAt: 0,
     profile: { name: 'Alex', course: '4º ESO', age: 15, gender: 'f', sportComp: false },
     theme: 'dark', ac: '#ffd166',
-    bed: '22:30', out: '14:45',
+    bed: '22:30', out: '14:45', breakMins: 10,
     subs: defaultSubs(),
     slots: ['08:00', '09:00', '10:00', '11:30', '12:30', '13:30'],
     grid: g,
@@ -286,7 +291,7 @@ let applyingRemote = false;
 
 function readLocalCache(email) {
   if (!email) return null;
-  const keysToCheck = [DB_KEY, ...DB_KEYS_LEGACY];
+  const keysToCheck = [DB_KEY, 'focototal_accounts_v10', ...DB_KEYS_LEGACY];
   let best = null;
   for (const k of keysToCheck) {
     try {
@@ -338,6 +343,7 @@ function normalizeState(rawData, email) {
   const base = defaultData(email);
   const merged = Object.assign({}, base, rawData || {});
   merged.email = email;
+  merged.breakMins = Number(merged.breakMins) || 10;
   merged.profile = Object.assign({}, base.profile, (rawData && rawData.profile) || {});
   if (typeof merged.profile.sportComp !== 'boolean') {
     merged.profile.sportComp = Array.isArray(rawData?.extras) && rawData.extras.some(x => /b[áa]squet|partido|competic/i.test(x?.n || ''));
@@ -522,11 +528,11 @@ function syncOnboardingInputs() {
   saveAll();
 }
 
-let T = 'hoy', NOTAS_SUB = 'notas', DIA_SUB = 'normal', AJ = 'perf', OV = null, AL = null, BI = null;
+let T = 'hoy', NOTAS_SUB = 'notas', NOTAS_EVAL = 'all', DIA_SUB = 'normal', AJ = 'perf', OV = null, AL = null, BI = null, CONF = null;
 let CAL = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: today() };
 let DCAL = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: today() };
 let W = {
-  mode: 'tarde', start: '15:30', wakeSat: '09:30', dayOff: false,
+  mode: 'tarde', start: '15:30', wakeSat: '09:30', freeStart: '10:00', dayOff: false,
   hasMatch: 'si', matchDay: '0', matchPlace: 'Casa', matchStart: '11:00', matchCall: '10:15',
   matchTravel: 20, matchDur: 90, matchShower: 25,
   hasOut: 'no', outDay: '0', outStart: '17:30', outHours: 3
@@ -551,6 +557,11 @@ const isHoliday = ds => {
   return wk || (S.holidays || []).some(h => h.d === ds);
 };
 
+const isNoSchoolToday = () => {
+  const tStr = today();
+  return isHoliday(tStr) || !!W.dayOff;
+};
+
 let AC, NZ;
 const ia = () => { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch {} };
 document.addEventListener('pointerdown', ia);
@@ -563,6 +574,19 @@ const chime = () => {
     o.connect(g).connect(AC.destination); o.start(t); o.stop(t + .95);
   });
 };
+
+function updatePageTitle() {
+  if (RUN && !RUN.fin) {
+    const sec = RUN.brk ? RUN.bleft : (RUN.free ? RUN.up : RUN.left);
+    document.title = mmss(sec) + ' · FocoTotal';
+    return;
+  }
+  if (TM.run) {
+    document.title = mmss(TM.left) + ' · FocoTotal';
+    return;
+  }
+  document.title = 'FocoTotal';
+}
 
 function pushSystemNotif(title, body) {
   try {
@@ -581,6 +605,11 @@ function requestNotifPermission() {
       toast(p === 'granted' ? 'Notificaciones activadas' : 'Permiso no concedido');
     });
   } catch { toast('No se pudo solicitar el permiso'); }
+}
+
+function askConfirm(message, onConfirm) {
+  CONF = { message, onConfirm };
+  renderOv();
 }
 
 function triggerAlert({ title, body, goTab, goSub }) {
@@ -642,7 +671,7 @@ function subjectDistance(subId) {
 function generatePlan() {
   const now = new Date();
   const tStr = iso(now);
-  const noSchoolToday = isHoliday(tStr) || !!W.dayOff;
+  const noSchoolToday = isNoSchoolToday();
   W.mode = noSchoolToday ? 'finde' : 'tarde';
 
   const bd = tm(S.bed);
@@ -659,13 +688,16 @@ function generatePlan() {
   });
 
   const addBlock = (d, s, e, t, k, extra) => {
-    d.busy.push([s, e]);
-    items.push(Object.assign({ id: uid(), date: d.date, s, e, t, k }, extra || {}));
+    const startClamped = Math.max(0, s);
+    const endClamped = Math.max(startClamped, e);
+    d.busy.push([startClamped, endClamped]);
+    items.push(Object.assign({ id: uid(), date: d.date, s: startClamped, e: endClamped, t, k, done: false }, extra || {}));
   };
 
   const makeDay = (dateStr, startMin) => {
     const wd = wdOf(new Date(dateStr + 'T00:00'));
-    const d = { date: dateStr, wd, cursor: startMin, endLimit: Math.min(1320, bd - 60), busy: [], load: 0 };
+    const endLimit = Math.max(startMin + 30, Math.min(1320, bd - 60));
+    const d = { date: dateStr, wd, cursor: startMin, endLimit, busy: [], load: 0 };
     S.extras.filter(x => Number(x.day) === wd).forEach(x => {
       const a = tm(x.t);
       const dur = Number(x.dur) || 60;
@@ -678,7 +710,7 @@ function generatePlan() {
     return d;
   };
 
-  if (!noSchoolToday) {
+  if (W.mode === 'tarde') {
     const s = Math.max(tm(W.start), tm(S.out));
     const d = makeDay(tStr, s);
     fixedTasks.forEach(t => {
@@ -688,7 +720,7 @@ function generatePlan() {
     days.push(d);
   } else {
     const dayIdx = now.getDay() === 0 ? 1 : 0;
-    const startToday = tm(W.wakeSat) + 30;
+    const startToday = Math.max(tm(W.wakeSat) + 15, tm(W.freeStart || W.wakeSat));
     const dToday = makeDay(tStr, startToday);
 
     if (S.profile.sportComp && W.hasMatch === 'si' && Number(W.matchDay) === dayIdx) {
@@ -698,8 +730,8 @@ function generatePlan() {
       const dur = Number(W.matchDur) || 90;
       const shower = Number(W.matchShower) || 25;
       const leaveHome = Math.min(mCall - travel, mStart - travel - 15);
-      addBlock(dToday, leaveHome, mStart, 'Trayecto y convocatoria partido (' + esc(W.matchPlace || 'Pabellón') + ')', 'fix');
-      addBlock(dToday, mStart, mStart + dur, 'Partido de competición (' + esc(W.matchPlace || 'Pabellón') + ')', 'fix');
+      addBlock(dToday, leaveHome, mStart, 'Trayecto y convocatoria partido (' + (W.matchPlace || 'Pabellón') + ')', 'fix');
+      addBlock(dToday, mStart, mStart + dur, 'Partido de competición (' + (W.matchPlace || 'Pabellón') + ')', 'fix');
       addBlock(dToday, mStart + dur, mStart + dur + shower + travel, 'Ducha post-partido y vuelta a casa', 'fix');
     }
 
@@ -718,11 +750,12 @@ function generatePlan() {
   }
 
   const left = [];
+  const brDefault = Math.max(1, Math.min(30, Number(S.breakMins) || 10));
   flexTasks.forEach(t => {
     let placed = false;
     for (const d of days) {
       let c = d.cursor;
-      for (let guard = 0; guard < 50; guard++) {
+      for (let guard = 0; guard < 100; guard++) {
         const hit = d.busy.find(b => c < b[1] && c + t.m > b[0]);
         if (!hit) break;
         c = hit[1];
@@ -731,10 +764,16 @@ function generatePlan() {
         addBlock(d, c, c + t.m, t.t, 'task', { tid: t.id, sj: t.s });
         d.cursor = c + t.m;
         d.load += t.m;
-        const br = t.m <= 20 ? 5 : 10;
-        if (!d.busy.find(b => d.cursor < b[1] && d.cursor + br > b[0]) && d.cursor + br <= d.endLimit) {
-          addBlock(d, d.cursor, d.cursor + br, 'Descanso breve', 'break');
-          d.cursor += br;
+        const br = t.m <= 20 ? Math.max(3, Math.floor(brDefault / 2)) : brDefault;
+        let bc = d.cursor;
+        for (let guard = 0; guard < 50; guard++) {
+          const bhit = d.busy.find(b => bc < b[1] && bc + br > b[0]);
+          if (!bhit) break;
+          bc = bhit[1];
+        }
+        if (bc + br <= d.endLimit) {
+          addBlock(d, bc, bc + br, 'Descanso breve', 'break');
+          d.cursor = bc + br;
         }
         placed = true;
         break;
@@ -754,6 +793,53 @@ function generatePlan() {
   toast(noSchoolToday ? 'Pauta generada desde la mañana (sin insti)' : 'Pauta generada para hoy');
 }
 
+function recalculatePlanTimes() {
+  if (!S?.plan?.items?.length) return;
+  const tStr = today();
+  const noSchoolToday = isNoSchoolToday();
+  const baseStart = noSchoolToday ? Math.max(tm(W.wakeSat) + 15, tm(W.freeStart || W.wakeSat)) : Math.max(tm(W.start), tm(S.out));
+  let cur = baseStart;
+  S.plan.items.forEach(it => {
+    if (it.date !== tStr) return;
+    const dur = Math.max(0, (it.e || it.s) - it.s);
+    if (it.k === 'night') return;
+    it.s = cur;
+    it.e = cur + dur;
+    cur = it.e;
+  });
+}
+
+function movePlanItem(id, dir) {
+  if (!S?.plan?.items) return;
+  const idx = S.plan.items.findIndex(x => x.id === id);
+  if (idx < 0) return;
+  const target = idx + dir;
+  if (target < 0 || target >= S.plan.items.length) return;
+  const arr = S.plan.items;
+  [arr[idx], arr[target]] = [arr[target], arr[idx]];
+  recalculatePlanTimes();
+  saveAll(true);
+}
+
+function carryOverUnfinishedTasks() {
+  const tStr = today();
+  const undoneBlocks = (S.plan?.items || []).filter(i => i.date === tStr && i.k === 'task' && !i.done && i.tid);
+  let count = 0;
+  undoneBlocks.forEach(b => {
+    const t = S.tasks.find(x => x.id === b.tid);
+    if (t && !t.done) {
+      t.p = Math.min(3, (t.p || 2) + 1);
+      count++;
+    }
+  });
+  if (count) {
+    saveAll(true);
+    toast(count + ' tarea(s) marcadas como prioritarias para la próxima pauta');
+  } else {
+    toast('No hay tareas pendientes en la pauta de hoy');
+  }
+}
+
 const runItems = () => (S.plan?.items || []).filter(i => i.date === today() && !i.done && (i.k === 'task' || i.k === 'night'));
 const runCur = () => S.plan.items.find(x => x.id === RUN.ids[RUN.i]);
 
@@ -762,6 +848,7 @@ function runLoad() {
   RUN.tot = Math.max(5, (it.e - it.s)) * 60;
   RUN.left = RUN.tot;
   RUN.free = false;
+  RUN.paused = false;
   RUN.up = 0;
   RUN.end = Date.now() + RUN.left * 1000;
   RUN.over = false;
@@ -769,13 +856,14 @@ function runLoad() {
   RUN.brk = false;
   clearInterval(RUN.iv);
   RUN.iv = setInterval(rtick, 250);
+  updatePageTitle();
 }
 
 function startIniciamos() {
   const L = runItems();
   if (!L.length) { toast('No hay pasos pendientes hoy. Genera primero tu pauta.'); return; }
   ia();
-  RUN = { ids: L.map(i => i.id), i: 0, fin: false };
+  RUN = { ids: L.map(i => i.id), i: 0, fin: false, paused: false };
   runLoad();
   OV = 'run';
   renderOv();
@@ -783,15 +871,17 @@ function startIniciamos() {
 }
 
 function rtick() {
-  if (!RUN || RUN.fin) return;
+  if (!RUN || RUN.fin || RUN.paused) { updatePageTitle(); return; }
   if (RUN.free && !RUN.brk) {
     RUN.up = Math.floor((Date.now() - RUN.f0) / 1000);
     document.querySelectorAll('.rtv').forEach(el => el.textContent = mmss(RUN.up));
+    updatePageTitle();
     return;
   }
   const L = Math.max(0, Math.round((RUN.end - Date.now()) / 1000));
   if (RUN.brk) RUN.bleft = L; else RUN.left = L;
   document.querySelectorAll('.rtv').forEach(el => el.textContent = mmss(L));
+  updatePageTitle();
   if (L === 0 && !RUN.over) { RUN.over = true; chime(); renderOv(); }
 }
 
@@ -808,12 +898,13 @@ function runDone(skip) {
   if (RUN.i >= RUN.ids.length) {
     RUN.fin = true;
     clearInterval(RUN.iv);
+    updatePageTitle();
     chime();
     pushSystemNotif('¡Rutina completada!', 'Has terminado todos los pasos de hoy.');
   } else {
     runLoad();
     if (nextIt) {
-      toast('Cambio de tarea → Siguiente: ' + nextIt.t);
+      toast('Siguiente: ' + nextIt.t);
       pushSystemNotif('Cambio de tarea', 'Ahora toca: ' + nextIt.t);
     }
   }
@@ -822,6 +913,7 @@ function runDone(skip) {
 
 function runAdd(mins) {
   RUN.free = false;
+  RUN.paused = false;
   if (RUN.brk) {
     RUN.btot += mins * 60;
     RUN.end = Math.max(RUN.end, Date.now()) + mins * 60000;
@@ -859,6 +951,9 @@ function exportICS() {
   (S.exams || []).forEach(e => pushEv(e.d, 'Examen: ' + sub(e.s).n + ' - ' + e.t, '09:00', 60));
   (S.dates || []).forEach(x => pushEv(x.d, x.t, '10:00', 60));
   (S.holidays || []).forEach(h => pushEv(h.d, 'Festivo / Sin insti: ' + (h.n || 'Festivo'), '08:00', 480));
+  (S.plan?.items || []).filter(i => i.k === 'task' || i.k === 'fix').forEach(i => {
+    pushEv(i.date, i.t, ft(i.s), Math.max(15, i.e - i.s));
+  });
   lines.push('END:VCALENDAR');
   const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -1012,7 +1107,10 @@ function renderDumpsCard() {
     <section class="c">
       <div class="flex between mb2">
         <h2 class="fd" style="font-size:1.1rem">⚡ Volcado</h2>
-        <button class="b bsm" data-a="dump">+</button>
+        <div class="flex">
+          ${list.length ? `<button class="b bsm" data-a="clear_dumps">Limpiar</button>` : ''}
+          <button class="b bsm" data-a="dump">+</button>
+        </div>
       </div>
       ${list.length ? list.map(item => `
         <div class="row flex-wrap">
@@ -1060,9 +1158,9 @@ function viewHoy() {
   const selIsHol = !!holidayObj(CAL.sel);
 
   const petCard = `
-    <section class="c" style="margin-bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-height:245px">
-      <div class="pw" style="flex:1;display:flex;align-items:center;justify-content:center">
-        <div class="relative" data-a="pet">${petSVG(S.pet.k, S.pet.on, false)}</div>
+    <section class="c" style="margin-bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-height:255px">
+      <div class="pw" style="flex:1;display:flex;align-items:center;justify-content:center" data-a="pet">
+        ${petSVG(S.pet.k, S.pet.on, false)}
       </div>
       <div class="wfull flex between mt2" style="font-size:.78rem;color:var(--mu)">
         <span><strong class="fd" style="color:var(--tx);font-size:.95rem">${esc(S.pet.name)}</strong> · Nv.${lv}</span>
@@ -1072,7 +1170,7 @@ function viewHoy() {
   `;
 
   const miniCalCard = `
-    <section class="c" style="margin-bottom:0;padding:14px;min-height:245px;display:flex;flex-direction:column;justify-content:space-between">
+    <section class="c" style="margin-bottom:0;padding:14px;min-height:255px;display:flex;flex-direction:column;justify-content:space-between">
       <div>
         <div class="flex between mb2">
           <button class="b bsm" style="padding:3px 9px;font-size:.74rem" data-a="cprev">◀</button>
@@ -1082,9 +1180,12 @@ function viewHoy() {
         <div class="cal-mini-grid">${miniCells}</div>
       </div>
       <div class="mt2" style="font-size:.76rem;background:var(--cd2);padding:8px 10px;border-radius:14px">
-        <div class="flex between mb2">
+        <div class="flex between mb2 flex-wrap" style="gap:4px">
           <strong>${CAL.sel}</strong>
-          <button class="b bsm ${selIsHol ? 'bp' : ''}" style="padding:2px 8px;font-size:.68rem" data-a="tg_holiday" data-d="${CAL.sel}">${selIsHol ? 'Quitar festivo' : 'Marcar festivo'}</button>
+          <div class="flex" style="gap:4px">
+            <button class="b bsm ${selIsHol ? 'bp' : ''}" style="padding:2px 8px;font-size:.68rem" data-a="tg_holiday" data-d="${CAL.sel}">${selIsHol ? 'Quitar festivo' : 'Festivo'}</button>
+            <button class="b bsm" style="padding:2px 8px;font-size:.68rem" data-a="open_range">Rango</button>
+          </div>
         </div>
         ${selEvs.length ? selEvs.map(x => `
           <div class="flex between" style="gap:6px;margin-top:2px">
@@ -1103,15 +1204,19 @@ function viewHoy() {
 
   const routineCard = `
     <section class="c">
-      <div class="flex between mb2">
+      <div class="flex between flex-wrap mb2">
         <h2 class="fd" style="font-size:1.15rem">Rutina de hoy</h2>
-        ${todayItems.length ? `<button class="b bp" data-a="iniciamos">▶ INICIAMOS</button>` : ''}
+        <div class="flex">
+          ${todayItems.some(i => i.k === 'task' && !i.done) ? `<button class="b bsm" data-a="carry_over">Pasar pendientes</button>` : ''}
+          ${todayItems.length ? `<button class="b bp" data-a="iniciamos">▶ INICIAMOS</button>` : ''}
+        </div>
       </div>
-      ${todayItems.length ? todayItems.map(i => {
+      ${todayItems.length ? todayItems.map((i, idx) => {
         const s = i.sj ? sub(i.sj) : null;
         const col = i.k === 'task' ? 'var(--ac)' : (i.k === 'fix' ? '#ffb347' : (i.k === 'break' ? '#34d399' : '#b79cff'));
         return `
           <div class="row" style="${i.done ? 'opacity:.5' : ''}">
+            ${i.k === 'task' ? `<button class="b bsm ${i.done ? 'bp' : ''}" data-a="tg_item_done" data-id="${i.id}">${i.done ? '✓' : '○'}</button>` : ''}
             <span class="fd tabular" style="width:46px;font-weight:700">${ft(i.s)}</span>
             <span style="width:4px;height:28px;border-radius:99px;background:${col}"></span>
             <span class="flex1" style="font-size:.88rem">
@@ -1119,6 +1224,8 @@ function viewHoy() {
               ${s ? `<span class="tag" style="background:${s.c}33;color:${s.c}">${esc(s.n)}</span>` : ''}
             </span>
             <span class="mu" style="font-size:.75rem">${i.e > i.s ? fmtDur(i.e - i.s) : ''}</span>
+            <button class="b bsm" style="padding:3px 7px" data-a="move_item" data-id="${i.id}" data-dir="-1" ${idx === 0 ? 'disabled' : ''}>↑</button>
+            <button class="b bsm" style="padding:3px 7px" data-a="move_item" data-id="${i.id}" data-dir="1" ${idx === todayItems.length - 1 ? 'disabled' : ''}>↓</button>
           </div>`;
       }).join('') : `
         <div style="text-align:center;padding:24px 10px">
@@ -1147,7 +1254,7 @@ function viewRut() {
   const g = S.profile.gender;
   const now = new Date();
   const tStr = iso(now);
-  const noSchoolToday = isHoliday(tStr) || !!W.dayOff;
+  const noSchoolToday = isNoSchoolToday();
   W.mode = noSchoolToday ? 'finde' : 'tarde';
   const todayLabel = DL[wdOf(now)];
 
@@ -1171,8 +1278,9 @@ function viewRut() {
   const morningForm = noSchoolToday ? `
     <div class="c" style="background:var(--cd2)">
       <h3 class="fd mb2" style="font-size:1rem">Día sin insti · ${todayLabel} (${tStr})</h3>
-      <div class="g2 mb2">
-        <div><label class="mu" style="font-size:.78rem">Hora de levantarte</label><input type="time" data-c="w" data-k="wakeSat" value="${W.wakeSat}"></div>
+      <div class="g3 mb2">
+        <div><label class="mu" style="font-size:.78rem">Hora despertar</label><input type="time" data-c="w" data-k="wakeSat" value="${W.wakeSat}"></div>
+        <div><label class="mu" style="font-size:.78rem">Inicio rutina</label><input type="time" data-c="w" data-k="freeStart" value="${W.freeStart}"></div>
         <div><label class="mu" style="font-size:.78rem">Salir con amigos</label>
           <select data-c="w" data-k="hasOut">
             <option value="no" ${W.hasOut === 'no' ? 'selected' : ''}>No</option>
@@ -1253,8 +1361,9 @@ function viewRut() {
       <button class="b mt2" data-a="addt">+ Añadir</button>
 
       ${!noSchoolToday ? `
-        <div class="g2 mt3">
+        <div class="g3 mt3">
           <div><label class="mu" style="font-size:.78rem">Empiezo a las</label><input type="time" data-c="w" data-k="start" value="${W.start}"></div>
+          <div><label class="mu" style="font-size:.78rem">Descanso (min)</label><input type="number" min="3" max="30" data-c="breakMins" value="${S.breakMins}"></div>
           <div class="mu" style="align-self:end;font-size:.8rem">Salida insti: ${S.out}</div>
         </div>
       ` : `<div class="mt3">${morningForm}</div>`}
@@ -1268,11 +1377,14 @@ function viewRut() {
           <h2 class="fd" style="font-size:1.1rem">Pauta de hoy</h2>
           <button class="b bp" data-a="iniciamos">▶ INICIAMOS</button>
         </div>
-        ${onlyTodayItems.map(i => `
-          <div class="row">
+        ${onlyTodayItems.map((i, idx) => `
+          <div class="row" style="${i.done ? 'opacity:.5' : ''}">
+            ${i.k === 'task' ? `<button class="b bsm ${i.done ? 'bp' : ''}" data-a="tg_item_done" data-id="${i.id}">${i.done ? '✓' : '○'}</button>` : ''}
             <span class="fd tabular" style="width:46px;font-weight:700">${ft(i.s)}</span>
-            <span class="flex1">${esc(i.t)}</span>
+            <span class="flex1" style="${i.done ? 'text-decoration:line-through' : ''}">${esc(i.t)}</span>
             <span class="mu" style="font-size:.78rem">${i.e > i.s ? fmtDur(i.e - i.s) : ''}</span>
+            <button class="b bsm" style="padding:3px 7px" data-a="move_item" data-id="${i.id}" data-dir="-1" ${idx === 0 ? 'disabled' : ''}>↑</button>
+            <button class="b bsm" style="padding:3px 7px" data-a="move_item" data-id="${i.id}" data-dir="1" ${idx === onlyTodayItems.length - 1 ? 'disabled' : ''}>↓</button>
           </div>
         `).join('')}
         ${S.plan.left?.length ? `<p style="color:#ffb347;font-size:.84rem">No cabían: ${S.plan.left.map(esc).join(', ')}</p>` : ''}
@@ -1300,17 +1412,17 @@ function viewEst() {
   `;
 }
 
-function calcSubAvg(sId) {
+function calcSubAvg(sId, evalFilter) {
   const s = sub(sId);
-  const gs = S.grades.filter(g => g.s === sId);
+  const gs = S.grades.filter(g => g.s === sId && (!evalFilter || evalFilter === 'all' || (g.ev || '1') === evalFilter));
   if (!gs.length) return null;
   const parts = s.parts || [];
   if (!parts.length) return gs.reduce((a, b) => a + b.g, 0) / gs.length;
 
   let num = 0, den = 0;
   for (const p of parts) {
-    const pct = Number(p.pct) || 0;
-    if (pct <= 0) continue;
+    const pct = parseNum(p.pct);
+    if (!Number.isFinite(pct) || pct <= 0) continue;
     const matching = gs.filter(g => g.partId === p.id || (g.partName && g.partName.toLowerCase() === p.n.toLowerCase()));
     if (matching.length) {
       const avgP = matching.reduce((a, b) => a + b.g, 0) / matching.length;
@@ -1323,9 +1435,18 @@ function calcSubAvg(sId) {
 
 function viewNotas() {
   const subBar = `
-    <div class="flex flex-wrap mb3">
-      <button class="b bsm ${NOTAS_SUB === 'notas' ? 'bp' : ''}" data-a="notassub" data-m="notas">Notas y Exámenes</button>
-      <button class="b bsm ${NOTAS_SUB === 'horario' ? 'bp' : ''}" data-a="notassub" data-m="horario">Horario y Asignaturas</button>
+    <div class="flex flex-wrap between mb3">
+      <div class="flex flex-wrap">
+        <button class="b bsm ${NOTAS_SUB === 'notas' ? 'bp' : ''}" data-a="notassub" data-m="notas">Notas y Exámenes</button>
+        <button class="b bsm ${NOTAS_SUB === 'horario' ? 'bp' : ''}" data-a="notassub" data-m="horario">Horario y Asignaturas</button>
+      </div>
+      ${NOTAS_SUB === 'notas' ? `
+        <div class="flex">
+          ${[['all', 'Todas'], ['1', '1ª Eval'], ['2', '2ª Eval'], ['3', '3ª Eval']].map(([k, l]) =>
+            `<button class="b bsm ${NOTAS_EVAL === k ? 'bp' : ''}" data-a="notaseval" data-m="${k}">${l}</button>`
+          ).join('')}
+        </div>
+      ` : ''}
     </div>
   `;
 
@@ -1372,9 +1493,10 @@ function viewNotas() {
 
   const t = today();
   const upcoming = [...S.exams].filter(e => e.d >= t).sort((a, b) => a.d.localeCompare(b.d));
+  const pastExams = [...S.exams].filter(e => e.d < t || e.gradeVal != null).sort((a, b) => b.d.localeCompare(a.d));
   const pendingGradeExams = S.exams.filter(e => e.d <= t && e.gradeVal == null);
 
-  const subAvgs = S.subs.map(s => ({ s, avg: calcSubAvg(s.id) }));
+  const subAvgs = S.subs.map(s => ({ s, avg: calcSubAvg(s.id, NOTAS_EVAL) }));
   const validAvgs = subAvgs.filter(x => x.avg != null).map(x => x.avg);
   const globalAvg = validAvgs.length ? (validAvgs.reduce((a, b) => a + b, 0) / validAvgs.length).toFixed(2) : '–';
 
@@ -1388,7 +1510,7 @@ function viewNotas() {
         ${pendingGradeExams.map(e => `
           <div class="row flex-wrap">
             <span class="flex1"><strong>${esc(sub(e.s).n)}</strong> · ${esc(e.t)} (${e.d})</span>
-            <input id="pg_${e.id}" type="number" step="0.1" min="0" max="10" placeholder="Nota" style="width:85px">
+            <input id="pg_${e.id}" type="text" inputmode="decimal" placeholder="Nota" style="width:85px">
             <button class="b bp bsm" data-a="put_ex_grade" data-id="${e.id}">Guardar</button>
           </div>
         `).join('')}
@@ -1411,7 +1533,7 @@ function viewNotas() {
                   </div>
                   <div style="font-weight:800;margin-top:4px;font-size:.92rem">${esc(e.t)}</div>
                   <div class="mu" style="font-size:.76rem">${e.d} · ${esc(e.hr || '1ª hora')}</div>
-                  <div class="mu" style="font-size:.74rem">Nivel: ${e.level}/10${e.hasDos === 'si' ? ' · Dossier: ' + e.dosDate : ''}</div>
+                  <div class="mu" style="font-size:.74rem">Nivel: ${e.level}/10${e.estGrade ? ' · Est: ' + esc(e.estGrade) : ''}${e.hasDos === 'si' ? ' · Dossier: ' + e.dosDate : ''}</div>
                 </div>
                 <button class="b bsm" data-a="delx" data-id="${e.id}">Eliminar</button>
               </div>`;
@@ -1427,11 +1549,15 @@ function viewNotas() {
           <option>4ª hora</option><option>5ª hora</option><option>6ª hora</option>
         </select>
       </div>
-      <div class="g2 mb2">
+      <div class="g3 mb2">
         <input id="e_t" placeholder="Temas">
         <div>
           <label class="mu" style="font-size:.75rem">Nivel (1-10)</label>
           <input id="e_lvl" type="number" min="1" max="10" value="5">
+        </div>
+        <div>
+          <label class="mu" style="font-size:.75rem">Nota estimada</label>
+          <input id="e_est" type="text" inputmode="decimal" placeholder="Ej. 7,5">
         </div>
       </div>
       <div class="g3 mb2">
@@ -1452,6 +1578,23 @@ function viewNotas() {
         </div>
       </div>
       <button class="b bp" data-a="addx">+ Guardar examen</button>
+
+      ${pastExams.length ? `
+        <div class="mt3">
+          <div class="fd mb2" style="font-size:.95rem">Historial de exámenes</div>
+          ${pastExams.map(e => {
+            const sj = sub(e.s);
+            return `
+              <div class="row flex-wrap">
+                <span class="flex1">
+                  <strong style="color:${sj.c}">${esc(sj.n)}</strong> · ${esc(e.t)} <span class="mu" style="font-size:.78rem">(${e.d} · niv. ${e.level}/10)</span>
+                </span>
+                <span class="mu" style="font-size:.8rem">${e.estGrade ? 'Est: ' + esc(e.estGrade) : ''}</span>
+                <span class="tag" style="background:var(--ac);color:#1a1530">Nota: ${e.gradeVal != null ? e.gradeVal : '–'}</span>
+              </div>`;
+          }).join('')}
+        </div>
+      ` : ''}
     </section>
 
     <section class="c">
@@ -1461,7 +1604,8 @@ function viewNotas() {
       </div>
       ${subAvgs.map(({ s, avg }) => {
         const parts = s.parts || [];
-        const totPct = parts.reduce((acc, p) => acc + (Number(p.pct) || 0), 0);
+        const totPct = parts.reduce((acc, p) => acc + (parseNum(p.pct) || 0), 0);
+        const filteredGrades = S.grades.filter(g => g.s === s.id && (NOTAS_EVAL === 'all' || (g.ev || '1') === NOTAS_EVAL));
         return `
           <div class="c" style="background:var(--cd2);padding:12px;border-left:5px solid ${s.c}">
             <div class="flex between mb2">
@@ -1474,17 +1618,17 @@ function viewNotas() {
             ${parts.map(p => `
               <div class="flex mb2" style="gap:6px">
                 <input data-c="pn_part" data-sid="${s.id}" data-pid="${p.id}" value="${esc(p.n)}" placeholder="Apartado">
-                <input type="number" min="0" max="100" data-c="pp_part" data-sid="${s.id}" data-pid="${p.id}" value="${Number(p.pct) || 0}" style="width:76px">
+                <input type="text" inputmode="decimal" data-c="pp_part" data-sid="${s.id}" data-pid="${p.id}" value="${Number(p.pct) || 0}" style="width:76px">
                 <span class="mu" style="font-size:.8rem">%</span>
                 <button class="b bsm" data-a="del_part" data-sid="${s.id}" data-pid="${p.id}">✕</button>
               </div>
             `).join('')}
             <div class="flex between mt2">
               <button class="b bsm" data-a="add_part" data-sid="${s.id}">+ Apartado</button>
-              <span class="mu" style="font-size:.76rem;color:${totPct === 100 ? 'var(--mu)' : '#ffb347'}">Total: ${totPct}%</span>
+              <span class="mu" style="font-size:.76rem;color:${totPct === 100 ? 'var(--mu)' : '#ffb347'}">Total: ${totPct}%${totPct !== 100 ? ' (no suma 100%)' : ''}</span>
             </div>
             <div class="flex flex-wrap mt2">
-              ${S.grades.filter(g => g.s === s.id).map(g => `<button class="b bsm" data-a="delg" data-id="${g.id}">${esc(g.n)}: ${g.g}${g.partName ? ' · ' + esc(g.partName) : ''} ✕</button>`).join('')}
+              ${filteredGrades.map(g => `<button class="b bsm" data-a="delg" data-id="${g.id}">${esc(g.n)}: ${g.g}${g.partName ? ' · ' + esc(g.partName) : ''} ✕</button>`).join('')}
             </div>
           </div>`;
       }).join('')}
@@ -1492,10 +1636,20 @@ function viewNotas() {
       <div class="g4 mt2">
         <select id="g_s" data-c="g_sub_sel">${S.subs.map(s => `<option value="${s.id}">${esc(s.n)}</option>`).join('')}</select>
         <input id="g_n" placeholder="Concepto">
-        <input id="g_v" type="number" step="0.1" min="0" max="10" placeholder="Nota">
-        <select id="g_p">${firstParts.map(p => `<option value="${p.id}">${esc(p.n)} (${p.pct}%)</option>`).join('')}</select>
+        <input id="g_v" type="text" inputmode="decimal" placeholder="Nota (ej. 7,5)">
+        <select id="g_p">
+          <option value="">Sin apartado</option>
+          ${firstParts.map(p => `<option value="${p.id}">${esc(p.n)} (${p.pct}%)</option>`).join('')}
+        </select>
       </div>
-      <button class="b bp mt2" data-a="addg">+ Añadir nota</button>
+      <div class="flex mt2">
+        <select id="g_ev" style="max-width:140px">
+          <option value="1" ${NOTAS_EVAL === '1' ? 'selected' : ''}>1ª Eval</option>
+          <option value="2" ${NOTAS_EVAL === '2' ? 'selected' : ''}>2ª Eval</option>
+          <option value="3" ${NOTAS_EVAL === '3' ? 'selected' : ''}>3ª Eval</option>
+        </select>
+        <button class="b bp" data-a="addg">+ Añadir nota</button>
+      </div>
     </section>
   `;
 }
@@ -1570,9 +1724,10 @@ function emotionList(g) {
 function viewDia() {
   const g = S.profile.gender;
   const t = today();
-  const entry = S.diary[t] || (S.diary[t] = { m: '', g: ['', '', ''], l: '' });
-  const doneToday = S.habits.filter(h => h.l.includes(t));
-  const todayExams = S.exams.filter(e => e.d === t);
+  const activeDay = DCAL.sel || t;
+  const entry = S.diary[activeDay] || { m: '', g: ['', '', ''], l: '' };
+  const doneToday = S.habits.filter(h => h.l.includes(activeDay));
+  const todayExams = S.exams.filter(e => e.d === activeDay);
 
   const subTabs = `
     <div class="flex flex-wrap mb3" style="gap:10px">
@@ -1631,7 +1786,7 @@ function viewDia() {
             <option value="Regular">Regular</option>
             <option value="Difícil">Difícil</option>
           </select>
-          <input id="ed_est" type="number" step="0.1" min="0" max="10" placeholder="Nota estimada">
+          <input id="ed_est" type="text" inputmode="decimal" placeholder="Nota estimada">
         </div>
         <textarea id="ed_note" rows="2"></textarea>
         <button class="b bp mt2" data-a="save_exam_log">Guardar</button>
@@ -1656,17 +1811,17 @@ function viewDia() {
     const ds = DCAL.y + '-' + pad(DCAL.m + 1) + '-' + pad(d);
     const de = S.diary[ds];
     const hasEntry = !!(de && (de.m || (de.g || []).some(Boolean) || de.l));
-    dCells += `<button class="cal-mini-day ${ds === DCAL.sel ? 'sel' : ''} ${ds === t ? 'tod' : ''} ${hasEntry ? 'has-diary' : ''}" data-a="dcday" data-d="${ds}">${d}</button>`;
+    dCells += `<button class="cal-mini-day ${ds === activeDay ? 'sel' : ''} ${ds === t ? 'tod' : ''} ${hasEntry ? 'has-diary' : ''}" data-a="dcday" data-d="${ds}">${d}</button>`;
   }
-
-  const selEntry = S.diary[DCAL.sel];
-  const selHasContent = !!(selEntry && (selEntry.m || (selEntry.g || []).some(Boolean) || selEntry.l));
 
   return subTabs + `
     <div class="grid2">
       <div>
         <section class="c">
-          <h2 class="fd mb2" style="font-size:1.15rem">Diario (${t})</h2>
+          <div class="flex between mb2">
+            <h2 class="fd" style="font-size:1.15rem">Diario (${activeDay})</h2>
+            ${activeDay !== t ? `<button class="b bsm" data-a="dcday" data-d="${t}">Hoy</button>` : ''}
+          </div>
           <div class="flex flex-wrap mb3">
             ${emotionList(g).map(em => `
               <button class="b bsm ${entry.m === em ? 'bp' : ''}" data-a="dmood" data-v="${esc(em)}">${esc(em)}</button>
@@ -1698,18 +1853,7 @@ function viewDia() {
               <button class="b bsm" data-a="dcnext">▶</button>
             </div>
           </div>
-          <div class="cal-mini-grid mb3">${dCells}</div>
-
-          <div class="row" style="display:block;background:var(--cd2)">
-            <div class="flex between mb2">
-              <strong>${DCAL.sel}</strong>
-              ${selEntry?.m ? `<span class="tag" style="background:var(--ac);color:#1a1530">${esc(selEntry.m)}</span>` : ''}
-            </div>
-            ${selHasContent ? `
-              ${(selEntry.g || []).filter(Boolean).length ? `<div style="font-size:.86rem;margin-bottom:4px">✨ ${selEntry.g.filter(Boolean).map(esc).join(' · ')}</div>` : ''}
-              ${selEntry.l ? `<div class="mu" style="font-size:.85rem">💡 ${esc(selEntry.l)}</div>` : ''}
-            ` : `<div class="mu" style="font-size:.84rem">Sin anotaciones.</div>`}
-          </div>
+          <div class="cal-mini-grid">${dCells}</div>
         </section>
       </div>
     </div>
@@ -1824,6 +1968,7 @@ function viewAjus() {
           <button class="b bsm" data-a="req_notif">🔔 Avisos</button>
           <button class="b bsm" data-a="dl_backup">Respaldo</button>
           <button class="b bsm" data-a="imp_data">Importar</button>
+          <button class="b bsm" data-a="reset_subs">Restablecer asignaturas</button>
           <button class="b bsm" data-a="logout">Cerrar sesión</button>
         </div>
       </section>
@@ -1835,7 +1980,16 @@ function viewAjus() {
 
 function renderOv() {
   let h = '';
-  if (OV === 'run' && RUN) {
+  if (CONF) {
+    h = `<div class="ov"><div class="c" style="width:100%;max-width:400px;border-color:var(--ac)">
+      <h2 class="fd mb2">Confirmar</h2>
+      <p class="mu mb3">${esc(CONF.message)}</p>
+      <div class="flex">
+        <button class="b bp" data-a="conf_yes">Aceptar</button>
+        <button class="b" data-a="conf_no">Cancelar</button>
+      </div>
+    </div></div>`;
+  } else if (OV === 'run' && RUN) {
     if (RUN.fin) {
       h = `<div class="ov" style="background:var(--bg)"><div style="text-align:center;max-width:460px">
         <h2 class="fd" style="font-size:2.2rem">¡Completado!</h2>
@@ -1854,10 +2008,11 @@ function renderOv() {
           ? `<button class="b bp wfull mb2" data-a="rback">Volver</button>`
           : `<button class="b bp wfull mb2" style="font-size:1.05rem;padding:12px" data-a="rdone">✓ ¡Terminé!</button>
              ${RUN.ask ? `<div class="flex mb2"><input id="rm_val" type="number" min="1" value="10"><button class="b bp" data-a="rmgo">+</button></div>` : ''}
-             <div class="g3 mb2">
-               <button class="b" data-a="radd" data-m="5">+5 min</button>
-               <button class="b ${RUN.free ? 'bp' : ''}" data-a="rfree">${RUN.free ? 'Cuenta atrás' : 'Libre'}</button>
-               <button class="b" data-a="rmore">Más min</button>
+             <div class="g4 mb2">
+               <button class="b" data-a="rpau">${RUN.paused ? '▶' : '⏸'}</button>
+               <button class="b" data-a="radd" data-m="5">+5m</button>
+               <button class="b ${RUN.free ? 'bp' : ''}" data-a="rfree">${RUN.free ? 'Cuenta' : 'Libre'}</button>
+               <button class="b" data-a="rmore">+Min</button>
              </div>
              <button class="b wfull mb2" data-a="rbrk">Descanso</button>`}
         <div class="flex" style="justify-content:center">
@@ -1866,8 +2021,39 @@ function renderOv() {
         </div>
       </div></div>`;
     }
-  }
-  if (OV === 'dump') {
+  } else if (OV === 'range') {
+    h = `<div class="ov"><div class="c" style="width:100%;max-width:420px">
+      <h2 class="fd mb2">Marcar rango festivo / sin insti</h2>
+      <div class="g2 mb2">
+        <div><label class="mu" style="font-size:.78rem">Desde</label><input id="rng_from" type="date" value="${CAL.sel}"></div>
+        <div><label class="mu" style="font-size:.78rem">Hasta</label><input id="rng_to" type="date" value="${CAL.sel}"></div>
+      </div>
+      <input id="rng_lbl" class="mb3" placeholder="Motivo (ej. Puente)">
+      <div class="flex">
+        <button class="b bp" data-a="save_range">Aplicar</button>
+        <button class="b" data-a="co">Cerrar</button>
+      </div>
+    </div></div>`;
+  } else if (OV === 'dump_task') {
+    const item = (S.dumps || []).find(x => x.id === BI);
+    h = `<div class="ov"><div class="c" style="width:100%;max-width:420px">
+      <h2 class="fd mb2">Pasar a tarea</h2>
+      <div class="mb2" style="font-weight:700">${esc(item?.t || '')}</div>
+      <div class="g2 mb2">
+        <div><label class="mu" style="font-size:.76rem">Asignatura</label>
+          <select id="dt_s"><option value="">Sin asignatura</option>${(S?.subs || []).map(s => `<option value="${s.id}">${esc(s.n)}</option>`).join('')}</select>
+        </div>
+        <div><label class="mu" style="font-size:.76rem">Prioridad</label>
+          <select id="dt_p"><option value="3">Alta</option><option value="2" selected>Media</option><option value="1">Baja</option></select>
+        </div>
+      </div>
+      <div class="mb3"><label class="mu" style="font-size:.76rem">Minutos</label><input id="dt_m" type="number" min="5" max="240" value="25"></div>
+      <div class="flex">
+        <button class="b bp" data-a="confirm_dump_task">Crear tarea</button>
+        <button class="b" data-a="co">Cancelar</button>
+      </div>
+    </div></div>`;
+  } else if (OV === 'dump') {
     h = `<div class="ov"><div class="c" style="width:100%;max-width:440px">
       <h2 class="fd mb2">⚡ Volcado</h2>
       <textarea id="dmp" rows="3"></textarea>
@@ -1876,16 +2062,14 @@ function renderOv() {
         <button class="b" data-a="co">Cerrar</button>
       </div>
     </div></div>`;
-  }
-  if (OV === 'block') {
+  } else if (OV === 'block') {
     h = `<div class="ov"><div class="c" style="width:100%;max-width:440px;text-align:center">
       <h2 class="fd">4-7-8</h2>
       <div class="br"></div>
       <div id="bt" class="fd mb3" style="font-size:1.2rem">Inhala...</div>
       <button class="b bp" data-a="co">Cerrar</button>
     </div></div>`;
-  }
-  if (OV === 'imp') {
+  } else if (OV === 'imp') {
     h = `<div class="ov"><div class="c" style="width:100%;max-width:460px">
       <h2 class="fd mb2">Importar</h2>
       <textarea id="imp_txt" rows="4"></textarea>
@@ -1932,6 +2116,7 @@ function render() {
   if (!S) { renderAuth(); return; }
   document.documentElement.dataset.theme = S.theme || 'dark';
   document.documentElement.style.setProperty('--ac', S.ac || '#ffd166');
+  updatePageTitle();
   if (S.setupDone === false) { renderOnboarding(); return; }
 
   $('fabBtn').style.display = 'flex';
@@ -1962,7 +2147,7 @@ function checkSmartNotifications() {
   const t = today();
   const curMin = now.getHours() * 60 + now.getMinutes();
 
-  if (!isHoliday(t) && !W.dayOff && wdOf(now) < 5 && curMin >= tm(S.out) && !S.fired['out_' + t]) {
+  if (!isNoSchoolToday() && wdOf(now) < 5 && curMin >= tm(S.out) && !S.fired['out_' + t]) {
     S.fired['out_' + t] = true;
     const todayExams = (S.exams || []).filter(e => e.d === t);
     if (todayExams.length) {
@@ -2003,6 +2188,14 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]');
   if (!b) return;
   const a = b.dataset.a;
+
+  if (a === 'conf_yes') {
+    const fn = CONF?.onConfirm;
+    CONF = null; renderOv();
+    if (fn) await fn();
+    return;
+  }
+  if (a === 'conf_no') { CONF = null; renderOv(); return; }
 
   if (a === 'sw_auth') {
     authMode = b.dataset.m;
@@ -2084,13 +2277,54 @@ document.addEventListener('click', async e => {
     const exists = S.holidays.find(h => h.d === ds);
     if (exists) {
       S.holidays = S.holidays.filter(h => h.d !== ds);
+      if (ds === today()) W.dayOff = false;
       toast('Festivo quitado');
     } else {
       S.holidays.push({ id: uid(), d: ds, n: 'Festivo' });
+      if (ds === today()) W.dayOff = true;
       toast('Marcado como festivo / sin insti');
     }
     saveAll(true); render(); return;
   }
+
+  if (a === 'open_range') { OV = 'range'; renderOv(); return; }
+  if (a === 'save_range') {
+    const fStr = $('rng_from')?.value, uStr = $('rng_to')?.value;
+    const lbl = ($('rng_lbl')?.value || '').trim() || 'Festivo';
+    if (!fStr || !uStr) return;
+    let dCur = new Date(fStr + 'T00:00'), dEnd = new Date(uStr + 'T00:00');
+    if (dCur > dEnd) [dCur, dEnd] = [dEnd, dCur];
+    S.holidays = S.holidays || [];
+    while (dCur <= dEnd) {
+      const ds = iso(dCur);
+      if (!S.holidays.some(h => h.d === ds)) S.holidays.push({ id: uid(), d: ds, n: lbl });
+      if (ds === today()) W.dayOff = true;
+      dCur = addD(dCur, 1);
+    }
+    OV = null; saveAll(true); renderOv(); render(); toast('Rango marcado como festivo');
+    return;
+  }
+
+  if (a === 'tg_item_done') {
+    const it = (S.plan?.items || []).find(x => x.id === b.dataset.id);
+    if (it) {
+      it.done = !it.done;
+      const t = S.tasks.find(x => x.id === it.tid);
+      if (t) t.done = it.done;
+      if (it.done) pts(it.k === 'task' ? 5 : 2);
+      else saveAll(true);
+      render();
+    }
+    return;
+  }
+
+  if (a === 'move_item') {
+    movePlanItem(b.dataset.id, Number(b.dataset.dir) || 0);
+    render();
+    return;
+  }
+
+  if (a === 'carry_over') { carryOverUnfinishedTasks(); return; }
 
   if (a === 'ob_th') { syncOnboardingInputs(); S.theme = b.dataset.v; saveAll(true); render(); return; }
   if (a === 'ob_ac') { syncOnboardingInputs(); S.ac = b.dataset.v; saveAll(true); render(); return; }
@@ -2106,11 +2340,12 @@ document.addEventListener('click', async e => {
 
   if (a === 'tab') { T = b.dataset.t; render(); return; }
   if (a === 'notassub') { NOTAS_SUB = b.dataset.m; render(); return; }
+  if (a === 'notaseval') { NOTAS_EVAL = b.dataset.m; render(); return; }
   if (a === 'aj') { AJ = b.dataset.k; render(); return; }
   if (a === 'diasub') { DIA_SUB = b.dataset.m; render(); return; }
   if (a === 'dump') { OV = 'dump'; renderOv(); return; }
   if (a === 'blk') { OV = 'block'; renderOv(); return; }
-  if (a === 'co') { clearInterval(RUN?.iv); RUN = null; OV = null; renderOv(); render(); return; }
+  if (a === 'co') { clearInterval(RUN?.iv); RUN = null; OV = null; BI = null; updatePageTitle(); renderOv(); render(); return; }
   if (a === 'iniciamos') { startIniciamos(); return; }
 
   if (a === 'al_go') {
@@ -2139,8 +2374,11 @@ document.addEventListener('click', async e => {
     saveAll(true); render(); return;
   }
   if (a === 'del_cal_ev') {
-    S.dates = (S.dates || []).filter(x => x.id !== b.dataset.id);
-    saveAll(true); render(); return;
+    askConfirm('¿Eliminar este evento del calendario?', () => {
+      S.dates = (S.dates || []).filter(x => x.id !== b.dataset.id);
+      saveAll(true); render();
+    });
+    return;
   }
 
   if (a === 'pet') {
@@ -2148,7 +2386,7 @@ document.addEventListener('click', async e => {
     w?.classList.remove('jump'); void w?.offsetWidth; w?.classList.add('jump');
     const h = document.createElement('div');
     h.className = 'ht'; h.textContent = '💛';
-    b.appendChild(h); setTimeout(() => h.remove(), 1400);
+    w?.appendChild(h); setTimeout(() => h.remove(), 1400);
     return;
   }
 
@@ -2173,7 +2411,7 @@ document.addEventListener('click', async e => {
   if (a === 'gen') { generatePlan(); render(); return; }
 
   if (a === 'setm') {
-    clearInterval(TM.iv); TM.run = false;
+    clearInterval(TM.iv); TM.run = false; updatePageTitle();
     TM.m = b.dataset.k; TM.pomo = TM.m === 'p'; TM.ph = 'f';
     TM.tot = Number(b.dataset.m) * 60; TM.left = TM.tot;
     render(); return;
@@ -2182,10 +2420,12 @@ document.addEventListener('click', async e => {
     ia(); TM.run = !TM.run;
     if (TM.run) {
       TM.end = Date.now() + TM.left * 1000;
+      updatePageTitle();
       TM.iv = setInterval(() => {
         TM.left = Math.max(0, Math.round((TM.end - Date.now()) / 1000));
+        updatePageTitle();
         if (TM.left === 0) {
-          clearInterval(TM.iv); TM.run = false; chime();
+          clearInterval(TM.iv); TM.run = false; updatePageTitle(); chime();
           if (TM.pomo) {
             TM.ph = TM.ph === 'f' ? 'b' : 'f';
             TM.tot = (TM.ph === 'f' ? 25 : 5) * 60; TM.left = TM.tot;
@@ -2194,14 +2434,22 @@ document.addEventListener('click', async e => {
           render();
         } else render();
       }, 250);
-    } else clearInterval(TM.iv);
+    } else { clearInterval(TM.iv); updatePageTitle(); }
     render(); return;
   }
-  if (a === 'rs') { clearInterval(TM.iv); TM.run = false; TM.ph = 'f'; TM.left = TM.tot; render(); return; }
+  if (a === 'rs') { clearInterval(TM.iv); TM.run = false; TM.ph = 'f'; TM.left = TM.tot; updatePageTitle(); render(); return; }
   if (a === 'noise') { toggleNoise(); render(); return; }
 
   if (a === 'rdone') { runDone(false); return; }
   if (a === 'rskip') { runDone(true); return; }
+  if (a === 'rpau') {
+    RUN.paused = !RUN.paused;
+    if (!RUN.paused && !RUN.free) {
+      const rem = RUN.brk ? RUN.bleft : RUN.left;
+      RUN.end = Date.now() + rem * 1000;
+    }
+    renderOv(); return;
+  }
   if (a === 'radd') { runAdd(Number(b.dataset.m)); return; }
   if (a === 'rmore') { RUN.ask = !RUN.ask; renderOv(); return; }
   if (a === 'rmgo') { runAdd(Math.max(1, Number($('rm_val')?.value || 10))); return; }
@@ -2222,12 +2470,24 @@ document.addEventListener('click', async e => {
     S.dumps = (S.dumps || []).filter(x => x.id !== b.dataset.id);
     saveAll(true); render(); return;
   }
+  if (a === 'clear_dumps') {
+    S.dumps = []; saveAll(true); render(); return;
+  }
   if (a === 'dump_to_task') {
-    const item = (S.dumps || []).find(x => x.id === b.dataset.id);
+    BI = b.dataset.id; OV = 'dump_task'; renderOv(); return;
+  }
+  if (a === 'confirm_dump_task') {
+    const item = (S.dumps || []).find(x => x.id === BI);
     if (item) {
-      S.tasks.push({ id: uid(), t: item.t, s: '', p: 2, m: 20, fixedTime: '', done: false });
-      S.dumps = S.dumps.filter(x => x.id !== b.dataset.id);
-      saveAll(true); render();
+      S.tasks.push({
+        id: uid(), t: item.t,
+        s: $('dt_s')?.value || '',
+        p: Number($('dt_p')?.value || 2),
+        m: Math.max(5, Number($('dt_m')?.value || 25)),
+        fixedTime: '', done: false
+      });
+      S.dumps = S.dumps.filter(x => x.id !== BI);
+      BI = null; OV = null; saveAll(true); renderOv(); render();
     }
     return;
   }
@@ -2236,11 +2496,12 @@ document.addEventListener('click', async e => {
     const sId = $('e_s')?.value, d = $('e_d')?.value, t = ($('e_t')?.value || '').trim();
     if (!sId || !d || !t) return;
     const level = Math.min(10, Math.max(1, Number($('e_lvl')?.value || 5)));
+    const estGrade = ($('e_est')?.value || '').trim();
     const hasDos = $('e_dos')?.value || 'no';
     const dosLvl = Math.min(10, Math.max(1, Number($('e_doslvl')?.value || 5)));
     const dosDate = $('e_dosd')?.value || d;
     const hr = $('e_hr')?.value || '1ª hora';
-    S.exams.push({ id: uid(), s: sId, d, hr, t, level, hasDos, dosLvl, dosDate, gradeVal: null });
+    S.exams.push({ id: uid(), s: sId, d, hr, t, level, estGrade, hasDos, dosLvl, dosDate, gradeVal: null });
 
     const daysLeft = Math.max(1, diffDays(d));
     const sessions = level <= 5 ? Math.min(4, daysLeft) : Math.min(2, daysLeft);
@@ -2268,16 +2529,22 @@ document.addEventListener('click', async e => {
     }
     saveAll(true); render(); return;
   }
-  if (a === 'delx') { S.exams = S.exams.filter(x => x.id !== b.dataset.id); saveAll(true); render(); return; }
+  if (a === 'delx') {
+    askConfirm('¿Eliminar este examen?', () => {
+      S.exams = S.exams.filter(x => x.id !== b.dataset.id);
+      saveAll(true); render();
+    });
+    return;
+  }
   if (a === 'put_ex_grade') {
-    const val = Number($('pg_' + b.dataset.id)?.value);
-    if (isNaN(val) || val < 0 || val > 10) return;
+    const val = parseNum($('pg_' + b.dataset.id)?.value);
+    if (isNaN(val) || val < 0 || val > 10) { toast('Nota entre 0 y 10'); return; }
     const ex = S.exams.find(x => x.id === b.dataset.id);
     if (ex) {
       ex.gradeVal = val;
       const sj = sub(ex.s);
       const exPart = (sj.parts || []).find(p => /examen/i.test(p.n)) || (sj.parts || [])[0];
-      S.grades.push({ id: uid(), s: ex.s, n: ex.t, g: val, partId: exPart?.id || '', partName: exPart?.n || '' });
+      S.grades.push({ id: uid(), s: ex.s, n: ex.t, g: val, partId: exPart?.id || '', partName: exPart?.n || '', ev: NOTAS_EVAL === 'all' ? '1' : NOTAS_EVAL });
     }
     saveAll(true); render(); return;
   }
@@ -2304,19 +2571,26 @@ document.addEventListener('click', async e => {
     return;
   }
   if (a === 'addg') {
-    const n = ($('g_n')?.value || '').trim(), v = Number($('g_v')?.value);
+    const n = ($('g_n')?.value || '').trim(), v = parseNum($('g_v')?.value);
     const sId = $('g_s')?.value;
     const pId = $('g_p')?.value || '';
-    if (!n || isNaN(v)) return;
+    const ev = $('g_ev')?.value || '1';
+    if (!n || isNaN(v) || v < 0 || v > 10) { toast('Revisa concepto y nota (0-10)'); return; }
     const sj = sub(sId);
     const partObj = (sj.parts || []).find(p => p.id === pId);
-    S.grades.push({ id: uid(), s: sId, n, g: v, partId: pId, partName: partObj?.n || '' });
+    S.grades.push({ id: uid(), s: sId, n, g: v, partId: pId, partName: partObj?.n || '', ev });
     saveAll(true); render(); return;
   }
   if (a === 'delg') { S.grades = S.grades.filter(x => x.id !== b.dataset.id); saveAll(true); render(); return; }
 
   if (a === 'addo') { const t = ($('o_t')?.value || '').trim(); if (!t) return; S.goals.push({ id: uid(), t, h: [] }); saveAll(true); render(); return; }
-  if (a === 'delo') { S.goals = S.goals.filter(x => x.id !== b.dataset.id); saveAll(true); render(); return; }
+  if (a === 'delo') {
+    askConfirm('¿Eliminar esta meta?', () => {
+      S.goals = S.goals.filter(x => x.id !== b.dataset.id);
+      saveAll(true); render();
+    });
+    return;
+  }
   if (a === 'addh') {
     const g = S.goals.find(x => x.id === b.dataset.id), inp = $('h_' + b.dataset.id);
     const t = (inp?.value || '').trim(); if (!g || !t) return;
@@ -2330,7 +2604,13 @@ document.addEventListener('click', async e => {
     saveAll(true); render(); return;
   }
   if (a === 'addb') { const n = ($('b_n')?.value || '').trim(); if (!n) return; S.habits.push({ id: uid(), n, l: [], w: Number($('b_w').value) }); saveAll(true); render(); return; }
-  if (a === 'delb') { S.habits = S.habits.filter(x => x.id !== b.dataset.id); saveAll(true); render(); return; }
+  if (a === 'delb') {
+    askConfirm('¿Eliminar este hábito?', () => {
+      S.habits = S.habits.filter(x => x.id !== b.dataset.id);
+      saveAll(true); render();
+    });
+    return;
+  }
   if (a === 'tgb') {
     const h = S.habits.find(x => x.id === b.dataset.id), t = today(); if (!h) return;
     const i = h.l.indexOf(t);
@@ -2338,11 +2618,11 @@ document.addEventListener('click', async e => {
     saveAll(true); render(); return;
   }
 
-  if (a === 'dmood') { const t = today(); S.diary[t] = S.diary[t] || { m: '', g: ['', '', ''], l: '' }; S.diary[t].m = b.dataset.v; saveAll(true); render(); return; }
+  if (a === 'dmood') { const dKey = DCAL.sel || today(); S.diary[dKey] = S.diary[dKey] || { m: '', g: ['', '', ''], l: '' }; S.diary[dKey].m = b.dataset.v; saveAll(true); render(); return; }
   if (a === 'sdia') {
-    const t = today();
-    S.diary[t] = {
-      m: S.diary[t]?.m || '',
+    const dKey = DCAL.sel || today();
+    S.diary[dKey] = {
+      m: S.diary[dKey]?.m || '',
       g: [0, 1, 2].map(i => ($('dg_' + i)?.value || '').trim()),
       l: ($('dl_txt')?.value || '').trim()
     };
@@ -2368,7 +2648,7 @@ document.addEventListener('click', async e => {
       subId: $('ed_sub')?.value || '',
       topic,
       feel: $('ed_feel')?.value || '',
-      est: $('ed_est')?.value || '',
+      est: ($('ed_est')?.value || '').trim(),
       note: ($('ed_note')?.value || '').trim()
     });
     saveAll(true); render(); return;
@@ -2377,7 +2657,20 @@ document.addEventListener('click', async e => {
   if (a === 'addslot') { S.slots.push('14:30'); saveAll(true); render(); return; }
   if (a === 'delslot') { if (S.slots.length > 1) { S.slots.pop(); saveAll(true); render(); } return; }
   if (a === 'adds') { S.subs.push({ id: uid(), n: 'Nueva asignatura', c: '#7cc4ff', hasEx: true, parts: [{ id: uid(), n: 'Exámenes', pct: 100 }] }); saveAll(true); render(); return; }
-  if (a === 'dels') { S.subs = S.subs.filter(x => x.id !== b.dataset.id); saveAll(true); render(); return; }
+  if (a === 'dels') {
+    askConfirm('¿Eliminar esta asignatura?', () => {
+      S.subs = S.subs.filter(x => x.id !== b.dataset.id);
+      saveAll(true); render();
+    });
+    return;
+  }
+  if (a === 'reset_subs') {
+    askConfirm('¿Restablecer las asignaturas y porcentajes por defecto?', () => {
+      S.subs = defaultSubs();
+      saveAll(true); render(); toast('Asignaturas restablecidas');
+    });
+    return;
+  }
   if (a === 'addex') {
     const n = ($('ex_n')?.value || '').trim(); if (!n) return;
     S.extras.push({
@@ -2456,6 +2749,7 @@ document.addEventListener('input', e => {
   const el = e.target, c = el.dataset.c;
   if (!c) return;
   if (c === 'ob_sync') { syncOnboardingInputs(); return; }
+  if (c === 'breakMins') { S.breakMins = Math.max(3, Math.min(30, Number(el.value) || 10)); saveAll(); return; }
   if (c === 'pn') { S.pet.name = el.value; saveAll(); }
   if (c === 'pr_name') { S.profile.name = el.value; saveAll(); }
   if (c === 'pr_age') { S.profile.age = Number(el.value) || 15; saveAll(); }
@@ -2466,12 +2760,27 @@ document.addEventListener('input', e => {
   if (c === 'pn_part') {
     const s = S.subs.find(x => x.id === el.dataset.sid);
     const p = s?.parts?.find(y => y.id === el.dataset.pid);
-    if (p) { p.n = el.value; saveAll(); }
+    if (p) {
+      p.n = el.value;
+      saveAll();
+      if ($('g_s')?.value === s.id && $('g_p')) {
+        const curP = $('g_p').value;
+        $('g_p').innerHTML = `<option value="">Sin apartado</option>` + s.parts.map(pt => `<option value="${pt.id}" ${pt.id === curP ? 'selected' : ''}>${esc(pt.n)} (${pt.pct}%)</option>`).join('');
+      }
+    }
   }
   if (c === 'pp_part') {
     const s = S.subs.find(x => x.id === el.dataset.sid);
     const p = s?.parts?.find(y => y.id === el.dataset.pid);
-    if (p) { p.pct = Math.max(0, Math.min(100, Number(el.value) || 0)); saveAll(); }
+    if (p) {
+      const val = parseNum(el.value);
+      p.pct = Number.isFinite(val) ? Math.max(0, Math.min(100, val)) : 0;
+      saveAll();
+      if ($('g_s')?.value === s.id && $('g_p')) {
+        const curP = $('g_p').value;
+        $('g_p').innerHTML = `<option value="">Sin apartado</option>` + s.parts.map(pt => `<option value="${pt.id}" ${pt.id === curP ? 'selected' : ''}>${esc(pt.n)} (${pt.pct}%)</option>`).join('');
+      }
+    }
   }
   if (c === 'slot') { S.slots[Number(el.dataset.i)] = el.value; saveAll(); }
   if (c === 'exn') { const x = S.extras.find(y => y.id === el.dataset.id); if (x) { x.n = el.value; saveAll(); } }
@@ -2497,7 +2806,7 @@ document.addEventListener('change', e => {
     const sj = sub(el.value);
     const selP = $('g_p');
     if (selP && sj.parts) {
-      selP.innerHTML = sj.parts.map(p => `<option value="${p.id}">${esc(p.n)} (${p.pct}%)</option>`).join('');
+      selP.innerHTML = `<option value="">Sin apartado</option>` + sj.parts.map(p => `<option value="${p.id}">${esc(p.n)} (${p.pct}%)</option>`).join('');
     }
   }
   if (c === 'cell') {
