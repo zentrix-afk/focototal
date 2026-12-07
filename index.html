@@ -36,7 +36,7 @@ input,select,textarea{background:var(--cd2);color:var(--tx);border:1px solid var
 .tabular{font-variant-numeric:tabular-nums}
 
 .nav{position:fixed;left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;background:color-mix(in srgb,var(--cd) 92%,#0d0a1c);backdrop-filter:blur(12px);border:1px solid var(--bd);border-radius:999px;box-shadow:0 12px 32px #0008;padding:6px 10px}
-.nav-in{max-width:920px;margin:0 auto;display:grid;grid-template-columns:repeat(7,1fr);gap:4px;align-items:center}
+.nav-in{max-width:920px;margin:0 auto;display:grid;grid-template-columns:repeat(6,1fr);gap:4px;align-items:center}
 .nb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:.72rem;font-weight:800;padding:8px 6px;color:var(--tx);opacity:.78;border:0;background:transparent;border-radius:999px;cursor:pointer;transition:background .15s,color .15s,opacity .15s}
 .nb svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .nb.on{background:var(--ac);color:#1a1530;opacity:1}
@@ -60,10 +60,12 @@ input,select,textarea{background:var(--cd2);color:var(--tx);border:1px solid var
 .bar-bg{height:9px;border-radius:99px;background:var(--cd2);overflow:hidden}
 .bar-fg{height:100%;border-radius:99px;background:var(--ac);transition:width .25s}
 
-.cal-mini-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
-.cal-mini-day{height:28px;border-radius:10px;border:1.5px solid transparent;background:var(--cd2);color:var(--tx);font-weight:800;font-size:.72rem;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;padding:0;position:relative}
+.cal-mini-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-mini-day{height:32px;border-radius:11px;border:1.5px solid transparent;background:var(--cd2);color:var(--tx);font-weight:800;font-size:.76rem;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;padding:0;position:relative;transition:transform .1s,border-color .15s}
+.cal-mini-day:hover{border-color:var(--ac);transform:scale(1.04)}
 .cal-mini-day.sel{background:var(--ac);color:#1a1530}
 .cal-mini-day.tod{border-color:var(--ac)}
+.cal-mini-day.has-diary::after{content:'';width:5px;height:5px;border-radius:50%;background:#34d399;position:absolute;top:3px;right:4px}
 
 .ex-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px;margin-bottom:14px}
 .ex-sq{background:var(--cd2);border-radius:20px;padding:12px;border-top:5px solid var(--ac);display:flex;flex-direction:column;justify-content:space-between;gap:6px}
@@ -121,8 +123,9 @@ if (isFirebaseConfigured) {
   db = getFirestore(fbApp);
 }
 
-const DB_KEY = 'focototal_accounts_v8';
-const SES_KEY = 'focototal_session_v8';
+const DB_KEYS_LEGACY = ['focototal_accounts_v8', 'focototal_accounts_v7'];
+const DB_KEY = 'focototal_accounts_v9';
+const SES_KEY = 'focototal_session_v9';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -134,6 +137,13 @@ const wdOf = d => (d.getDay() + 6) % 7;
 const tm = s => { const [a, b] = (s || '15:00').split(':').map(Number); return (a || 0) * 60 + (b || 0); };
 const ft = m => { const x = ((m % 1440) + 1440) % 1440; return pad(Math.floor(x / 60)) + ':' + pad(x % 60); };
 const mmss = s => { const x = Math.max(0, Math.floor(s)); return pad(Math.floor(x / 60)) + ':' + pad(x % 60); };
+const fmtDur = mins => {
+  const m = Math.max(1, Number(mins) || 0);
+  const h = Math.floor(m / 60), rem = m % 60;
+  if (h && rem) return h + 'h ' + rem + 'm';
+  if (h) return h + 'h';
+  return rem + 'm';
+};
 const diffDays = d => Math.round((new Date(d + 'T00:00') - new Date(today() + 'T00:00')) / 864e5);
 
 const DN = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -154,10 +164,19 @@ const PK = {
 };
 
 const SH = [
-  { id: 'bw', n: 'Lazo', p: 15 }, { id: 'hat', n: 'Sombrero', p: 20 }, { id: 'sc', n: 'Bufanda', p: 25 },
-  { id: 'gl', n: 'Gafas de sol', p: 30 }, { id: 'hp', n: 'Cascos', p: 40 }, { id: 'cr', n: 'Corona', p: 60 },
-  { id: 'cap', n: 'Gorra', p: 20 }, { id: 'fl', n: 'Flor', p: 15 }, { id: 'bt', n: 'Pajarita', p: 25 },
-  { id: 'md', n: 'Medalla', p: 35 }, { id: 'cp', n: 'Capa', p: 50 }
+  { id: 'bw', n: 'Lazo', p: 15 },
+  { id: 'fl', n: 'Flor', p: 15 },
+  { id: 'cap', n: 'Gorra', p: 20 },
+  { id: 'hat', n: 'Sombrero', p: 20 },
+  { id: 'sc', n: 'Bufanda', p: 25 },
+  { id: 'bt', n: 'Pajarita', p: 25 },
+  { id: 'gl', n: 'Gafas de sol', p: 30 },
+  { id: 'hrt', n: 'Gafas corazón', p: 30 },
+  { id: 'md', n: 'Medalla', p: 35 },
+  { id: 'hp', n: 'Cascos', p: 40 },
+  { id: 'cp', n: 'Capa', p: 50 },
+  { id: 'cr', n: 'Corona', p: 60 },
+  { id: 'str', n: 'Estrellita', p: 20 }
 ];
 const ACC_B = { cp: '<path d="M62 126L38 192Q100 208 162 192L138 126Z" fill="#ff5e7e"/>' };
 const ACC = {
@@ -167,10 +186,12 @@ const ACC = {
   md: '<path d="M88 134L95 152M112 134L105 152" stroke="#ff5e7e" stroke-width="5"/><circle cx="100" cy="162" r="9" fill="#ffd23f"/>',
   hat: '<rect x="72" y="14" width="56" height="34" rx="7" fill="#6c5ce7"/><rect x="72" y="36" width="56" height="8" fill="#ff7eb6"/><rect x="58" y="46" width="84" height="10" rx="5" fill="#4b3fb5"/>',
   gl: '<g stroke="#1b1b2f" stroke-width="3"><circle cx="76" cy="94" r="15" fill="#1b1b2fdd"/><circle cx="124" cy="94" r="15" fill="#1b1b2fdd"/><path d="M91 94h18"/></g>',
+  hrt: '<g fill="#ff5e9e" stroke="#fff" stroke-width="2"><path d="M76 105 C56 90 62 76 76 85 C90 76 96 90 76 105 Z"/><path d="M124 105 C104 90 110 76 124 85 C138 76 144 90 124 105 Z"/><path d="M91 90h18" stroke="#ff5e9e" stroke-width="3"/></g>',
   cr: '<path d="M66 52L72 18L88 38L100 10L112 38L128 18L134 52Z" fill="#ffd23f" stroke="#e0a800" stroke-width="2.5"/>',
   hp: '<path d="M45 92C42 20 158 20 155 92" stroke="#3a3560" stroke-width="7" fill="none"/><rect x="36" y="80" width="17" height="32" rx="8" fill="#ff7eb6"/><rect x="147" y="80" width="17" height="32" rx="8" fill="#ff7eb6"/>',
   sc: '<path d="M60 128Q100 152 140 128L142 144Q100 168 58 144Z" fill="#3ecf8e"/><rect x="114" y="142" width="17" height="38" rx="7" fill="#2fb87a"/>',
-  bw: '<g transform="translate(140 54)"><path d="M0 0L-17 -11L-17 11ZM0 0L17 -11L17 11Z" fill="#ff5e7e"/><circle r="5.5" fill="#e63e60"/></g>'
+  bw: '<g transform="translate(140 54)"><path d="M0 0L-17 -11L-17 11ZM0 0L17 -11L17 11Z" fill="#ff5e7e"/><circle r="5.5" fill="#e63e60"/></g>',
+  str: '<path d="M148 34l3.2 6.6 7.3 1-5.3 5.1 1.3 7.2-6.5-3.4-6.5 3.4 1.3-7.2-5.3-5.1 7.3-1z" fill="#ffd166" stroke="#e0a800" stroke-width="1.5"/>'
 };
 
 function petSVG(k, onList, small) {
@@ -222,20 +243,20 @@ function defaultData(email) {
     email,
     setupDone: false,
     updatedAt: 0,
-    profile: { name: 'Alex', course: '4º ESO', age: 15, gender: 'f', sportComp: true },
+    profile: { name: 'Alex', course: '4º ESO', age: 15, gender: 'f', sportComp: false },
     theme: 'dark', ac: '#ffd166',
     bed: '22:30', out: '14:45',
     subs: [
-      { id: 'm', n: 'Mates', c: '#5b9dff', hasEx: true, wEx: 60, wDos: 15, wOtr: 25 },
-      { id: 'c', n: 'Catalán', c: '#ff6b6b', hasEx: true, wEx: 60, wDos: 15, wOtr: 25 },
+      { id: 'm', n: 'Mates', c: '#5b9dff', hasEx: true, wEx: 60, wDos: 20, wOtr: 20 },
+      { id: 'c', n: 'Catalán', c: '#ff6b6b', hasEx: true, wEx: 60, wDos: 20, wOtr: 20 },
       { id: 'h', n: 'Historia', c: '#ffb347', hasEx: true, wEx: 60, wDos: 20, wOtr: 20 },
       { id: 'i', n: 'Inglés', c: '#34d399', hasEx: true, wEx: 50, wDos: 25, wOtr: 25 },
-      { id: 'l', n: 'Lengua', c: '#b79cff', hasEx: true, wEx: 60, wDos: 15, wOtr: 25 },
-      { id: 'f', n: 'Ed. Física', c: '#ff7eb6', hasEx: false, wEx: 0, wDos: 20, wOtr: 80 }
+      { id: 'l', n: 'Lengua', c: '#b79cff', hasEx: true, wEx: 60, wDos: 20, wOtr: 20 },
+      { id: 'f', n: 'Ed. Física', c: '#ff7eb6', hasEx: false, wEx: 0, wDos: 0, wOtr: 100 }
     ],
     slots: ['08:00', '09:00', '10:00', '11:30', '12:30', '13:30'],
     grid: g,
-    extras: [{ id: 'e1', n: 'Básquet', day: 1, t: '18:15', dur: 75, mgBefore: 45, mgAfter: 40 }],
+    extras: [],
     tasks: [], plan: null, exams: [], grades: [], matchLogs: [], examLogs: [],
     goals: [{ id: 'o1', t: 'Sacarme el carnet', h: [{ t: 'Ahorrar para la moto', d: false }, { t: 'Apuntarme a la autoescuela', d: false }, { t: 'Aprobar el teórico', d: false }, { t: 'Aprobar el práctico', d: false }] }],
     habits: [
@@ -259,14 +280,24 @@ let saveTimer = null;
 let applyingRemote = false;
 
 function readLocalCache(email) {
-  try {
-    const raw = localStorage.getItem(DB_KEY);
-    const dbMap = raw ? JSON.parse(raw) : {};
-    return email && dbMap[email] ? dbMap[email] : null;
-  } catch { return null; }
+  if (!email) return null;
+  const keysToCheck = [DB_KEY, ...DB_KEYS_LEGACY];
+  let best = null;
+  for (const k of keysToCheck) {
+    try {
+      const raw = localStorage.getItem(k);
+      const dbMap = raw ? JSON.parse(raw) : {};
+      const item = dbMap[email] || dbMap[email.toLowerCase()];
+      if (item && ((item.updatedAt || 0) >= (best?.updatedAt || 0))) {
+        best = item;
+      }
+    } catch {}
+  }
+  return best;
 }
 
 function writeLocalCache(email, data) {
+  if (!email) return;
   try {
     const raw = localStorage.getItem(DB_KEY);
     const dbMap = raw ? JSON.parse(raw) : {};
@@ -275,18 +306,35 @@ function writeLocalCache(email, data) {
   } catch {}
 }
 
+function hasExistingUserContent(d) {
+  if (!d) return false;
+  if (d.setupDone === true) return true;
+  if (d.profile && d.profile.name && d.profile.name !== 'Alex') return true;
+  if (Array.isArray(d.tasks) && d.tasks.length > 0) return true;
+  if (Array.isArray(d.extras) && d.extras.length > 0) return true;
+  if (Array.isArray(d.exams) && d.exams.length > 0) return true;
+  if (Array.isArray(d.grades) && d.grades.length > 0) return true;
+  if (Array.isArray(d.dumps) && d.dumps.length > 0) return true;
+  if (d.diary && Object.keys(d.diary).length > 0) return true;
+  if (Array.isArray(d.habits) && d.habits.some(h => h.l && h.l.length > 0)) return true;
+  return false;
+}
+
 function normalizeState(rawData, email) {
   const base = defaultData(email);
   const merged = Object.assign({}, base, rawData || {});
   merged.email = email;
   merged.profile = Object.assign({}, base.profile, (rawData && rawData.profile) || {});
+  if (typeof merged.profile.sportComp !== 'boolean') {
+    merged.profile.sportComp = Array.isArray(rawData?.extras) && rawData.extras.some(x => /b[áa]squet|partido|competic/i.test(x?.n || ''));
+  }
   merged.pet = Object.assign({}, base.pet, (rawData && rawData.pet) || {});
   merged.pet.own = Array.isArray(merged.pet.own) ? merged.pet.own : [];
   merged.pet.on = Array.isArray(merged.pet.on) ? merged.pet.on : [];
   merged.subs = Array.isArray(merged.subs) && merged.subs.length ? merged.subs : base.subs;
   merged.slots = Array.isArray(merged.slots) && merged.slots.length ? merged.slots : base.slots;
   merged.grid = (rawData && typeof rawData.grid === 'object' && rawData.grid) ? rawData.grid : base.grid;
-  merged.extras = Array.isArray(merged.extras) ? merged.extras : base.extras;
+  merged.extras = Array.isArray(merged.extras) ? merged.extras : [];
   merged.tasks = Array.isArray(merged.tasks) ? merged.tasks : [];
   merged.exams = Array.isArray(merged.exams) ? merged.exams : [];
   merged.grades = Array.isArray(merged.grades) ? merged.grades : [];
@@ -299,6 +347,9 @@ function normalizeState(rawData, email) {
   merged.dumps = Array.isArray(merged.dumps) ? merged.dumps : [];
   merged.dudas = Array.isArray(merged.dudas) ? merged.dudas : [];
   merged.fired = (rawData && typeof rawData.fired === 'object' && rawData.fired) ? rawData.fired : {};
+  if (hasExistingUserContent(merged)) {
+    merged.setupDone = true;
+  }
   return merged;
 }
 
@@ -340,7 +391,7 @@ function saveAll(immediate) {
   }
 }
 
-async function attachCloudUser(user) {
+async function attachCloudUser(user, isNewSignUp) {
   curUid = user.uid;
   curEmail = (user.email || '').toLowerCase();
   loadingAccount = true;
@@ -356,27 +407,25 @@ async function attachCloudUser(user) {
     applyingRemote = true;
     if (snap.exists()) {
       const cloudData = snap.data();
-      // La nube es la fuente principal de la cuenta; solo usa caché local si tiene un timestamp estrictamente más reciente
-      if (cached && (cached.updatedAt || 0) > (cloudData.updatedAt || 0) && cached.setupDone) {
+      if (cached && (cached.updatedAt || 0) > (cloudData.updatedAt || 0) && hasExistingUserContent(cached)) {
         S = normalizeState(cached, curEmail);
         applyingRemote = false;
         await flushCloudSave(true);
       } else {
         S = normalizeState(cloudData, curEmail);
-        if (cloudData.setupDone === undefined && (cloudData.habits?.length || cloudData.tasks?.length || cloudData.extras?.length || cloudData.profile?.name !== 'Alex')) {
-          S.setupDone = true;
-        }
         writeLocalCache(curEmail, S);
         applyingRemote = false;
       }
       syncState = 'synced';
-    } else if (cached && cached.setupDone) {
+    } else if (cached && hasExistingUserContent(cached)) {
       S = normalizeState(cached, curEmail);
       applyingRemote = false;
       await flushCloudSave(true);
+      syncState = 'synced';
     } else {
       S = defaultData(curEmail);
-      S.updatedAt = 0;
+      S.setupDone = !isNewSignUp;
+      S.updatedAt = Date.now();
       applyingRemote = false;
       await setDoc(ref, JSON.parse(JSON.stringify(S)));
       syncState = 'synced';
@@ -386,6 +435,7 @@ async function attachCloudUser(user) {
     console.error('Error leyendo cuenta en Firestore:', err);
     const cached = readLocalCache(curEmail);
     S = normalizeState(cached, curEmail);
+    if (!isNewSignUp) S.setupDone = true;
     syncState = 'error';
     toast('No se pudo cargar de la nube: ' + (err?.code || err?.message || 'error'));
   }
@@ -416,10 +466,13 @@ async function attachCloudUser(user) {
   });
 }
 
+let pendingIsSignUp = false;
 if (auth) {
   onAuthStateChanged(auth, user => {
     if (user) {
-      attachCloudUser(user);
+      const signUpFlag = pendingIsSignUp;
+      pendingIsSignUp = false;
+      attachCloudUser(user, signUpFlag);
     } else {
       if (unsubDoc) { unsubDoc(); unsubDoc = null; }
       curUid = '';
@@ -451,8 +504,9 @@ function syncOnboardingInputs() {
   saveAll();
 }
 
-let T = 'hoy', AJ = 'hor', DIA_SUB = 'normal', OV = null, AL = null, BI = null;
+let T = 'hoy', NOTAS_SUB = 'notas', DIA_SUB = 'normal', OV = null, AL = null, BI = null;
 let CAL = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: today() };
+let DCAL = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: today() };
 let W = {
   mode: 'tarde', start: '15:30', wakeSat: '09:30',
   hasMatch: 'si', matchDay: '0', matchPlace: 'Casa', matchStart: '11:00', matchCall: '10:15',
@@ -499,7 +553,7 @@ function requestNotifPermission() {
     if (!('Notification' in window)) return toast('Este navegador no soporta notificaciones del sistema');
     if (Notification.permission === 'granted') return toast('Notificaciones activadas');
     Notification.requestPermission().then(p => {
-      toast(p === 'granted' ? 'Notificaciones activadas' : 'Permiso no concedido (verás el aviso en pantalla y sonido)');
+      toast(p === 'granted' ? 'Notificaciones activadas' : 'Permiso no concedido');
     });
   } catch { toast('No se pudo solicitar el permiso'); }
 }
@@ -544,7 +598,7 @@ const toggleNoise = () => {
   NZ.connect(g).connect(AC.destination); NZ.start();
 };
 
-const sub = id => (S?.subs || []).find(x => x.id === id) || { n: 'General', c: '#888', hasEx: true, wEx: 60, wDos: 15, wOtr: 25 };
+const sub = id => (S?.subs || []).find(x => x.id === id) || { n: 'General', c: '#888', hasEx: true, wEx: 60, wDos: 20, wOtr: 20 };
 const PL = ['', 'Baja', 'Media', 'Alta / Urgente'], PC = ['', '#34d399', '#ffb347', '#ff6b6b'];
 
 function subjectDistance(subId) {
@@ -590,11 +644,11 @@ function generatePlan() {
     S.extras.filter(x => Number(x.day) === wd).forEach(x => {
       const a = tm(x.t);
       const dur = Number(x.dur) || 60;
-      const mb = Number(x.mgBefore) || 45;
-      const ma = Number(x.mgAfter) || 35;
-      if (mb > 0) addBlock(d, a - mb, a, 'Preparación y desplazamiento · ' + x.n, 'fix');
+      const mb = Number(x.mgBefore) || 0;
+      const ma = Number(x.mgAfter) || 0;
+      if (mb > 0) addBlock(d, a - mb, a, 'Preparación · ' + x.n, 'fix');
       addBlock(d, a, a + dur, x.n, 'fix');
-      if (ma > 0) addBlock(d, a + dur, a + dur + ma, 'Ducha y vuelta a casa · ' + x.n, 'fix');
+      if (ma > 0) addBlock(d, a + dur, a + dur + ma, 'Después de ' + x.n, 'fix');
     });
     return d;
   };
@@ -627,7 +681,7 @@ function generatePlan() {
 
     if (W.hasOut === 'si' && Number(W.outDay) === dayIdx) {
       const oStart = tm(W.outStart);
-      const oDur = Math.max(1, Number(W.outHours) || 2) * 60;
+      const oDur = Math.max(0.5, Number(W.outHours) || 2) * 60;
       addBlock(dToday, oStart, oStart + oDur, 'Salir con amigos', 'fix');
     }
 
@@ -672,7 +726,7 @@ function generatePlan() {
 
   items.sort((a, b) => a.date < b.date ? -1 : (a.date > b.date ? 1 : a.s - b.s));
   S.plan = { items, left };
-  saveAll();
+  saveAll(true);
   toast('Pauta generada para hoy (' + today() + ')');
 }
 
@@ -690,7 +744,7 @@ function runLoad() {
   RUN.ask = false;
   RUN.brk = false;
   clearInterval(RUN.iv);
-  RUN.iv = setInterval(rtick, 500);
+  RUN.iv = setInterval(rtick, 250);
 }
 
 function startIniciamos() {
@@ -701,6 +755,7 @@ function startIniciamos() {
   runLoad();
   OV = 'run';
   renderOv();
+  rtick();
 }
 
 function rtick() {
@@ -738,7 +793,7 @@ function runDone(skip) {
       pushSystemNotif('Cambio de tarea', 'Ahora toca: ' + nextIt.t);
     }
   }
-  saveAll(); render(); renderOv();
+  saveAll(true); render(); renderOv();
 }
 
 function runAdd(mins) {
@@ -763,7 +818,7 @@ function renderLoading() {
     <div style="max-width:440px;margin:48px auto">
       <div class="c" style="text-align:center">
         <h1 class="fd" style="font-size:2rem">Foco<span style="color:var(--ac)">Total</span></h1>
-        <p class="mu mt2">Descargando tus hábitos, tareas y datos de <strong>${esc(curEmail)}</strong>...</p>
+        <p class="mu mt2">Abriendo la cuenta de <strong>${esc(curEmail)}</strong>...</p>
       </div>
     </div>`;
 }
@@ -775,20 +830,20 @@ function renderAuth() {
     <div style="max-width:440px;margin:32px auto">
       <div class="c" style="text-align:center">
         <h1 class="fd" style="font-size:2.2rem">Foco<span style="color:var(--ac)">Total</span></h1>
-        <p class="mu mb3">${isReg ? 'Crea tu cuenta con tu Gmail para sincronizar portátil y móvil.' : 'Inicia sesión con tu correo y contraseña para abrir tu cuenta.'}</p>
+        <p class="mu mb3">${isReg ? 'Crea tu cuenta para guardar tus datos en la nube.' : 'Inicia sesión para abrir tu cuenta con todo lo que ya tienes.'}</p>
         ${!isFirebaseConfigured ? `
           <div style="background:#ff6b6b22;border:1px solid #ff6b6b;border-radius:14px;padding:10px;font-size:.8rem;margin-bottom:12px;text-align:left">
-            ⚠️ <strong>Falta conectar Firebase:</strong> pega tu <code>firebaseConfig</code> en el código para que la cuenta se sincronice entre portátil y móvil.
+            ⚠️ <strong>Falta conectar Firebase</strong> en el código.
           </div>
         ` : ''}
         <div style="text-align:left">
-          <label class="mu" style="font-size:.82rem">Correo electrónico (ej. tu Gmail)</label>
+          <label class="mu" style="font-size:.82rem">Correo electrónico</label>
           <input id="au_email" type="email" placeholder="tu@gmail.com" class="mb2">
           <label class="mu" style="font-size:.82rem">Contraseña (mín. 6 caracteres)</label>
           <input id="au_pass" type="password" placeholder="••••••••" class="mb3">
         </div>
         <button class="b bp wfull" ${authBusy ? 'disabled' : ''} data-a="${isReg ? 'do_reg' : 'do_login'}">
-          ${authBusy ? 'Conectando...' : (isReg ? 'Crear cuenta y guardar en la nube' : 'Iniciar sesión')}
+          ${authBusy ? 'Conectando...' : (isReg ? 'Crear cuenta' : 'Iniciar sesión')}
         </button>
         <div class="mt3">
           ${isReg
@@ -807,7 +862,7 @@ function renderOnboarding() {
     <div style="max-width:560px;margin:16px auto">
       <div class="c">
         <h1 class="fd" style="font-size:1.7rem">${gBienv(g)} a Foco<span style="color:var(--ac)">Total</span></h1>
-        <p class="mu mb3">Cuenta sincronizada: <strong>${esc(curEmail)}</strong>. Configura tu perfil:</p>
+        <p class="mu mb3">Solo al crear tu cuenta: <strong>${esc(curEmail)}</strong></p>
 
         <div class="g2 mb2">
           <div><label class="mu" style="font-size:.8rem">Tu nombre o apodo</label><input id="ob_name" data-c="ob_sync" value="${esc(S.profile.name)}"></div>
@@ -826,10 +881,10 @@ function renderOnboarding() {
         </div>
 
         <div class="mb3">
-          <label class="mu" style="font-size:.8rem">¿Practicas algún deporte con competición los findes?</label>
+          <label class="mu" style="font-size:.8rem">¿Haces básquet / deporte con competición? (Si dices que no, no se mostrará el diario de básquet)</label>
           <select id="ob_sport" data-c="ob_sync">
-            <option value="si" ${S.profile.sportComp ? 'selected' : ''}>Sí, tengo partidos/competición los findes</option>
             <option value="no" ${!S.profile.sportComp ? 'selected' : ''}>No</option>
+            <option value="si" ${S.profile.sportComp ? 'selected' : ''}>Sí, hago básquet / competición</option>
           </select>
         </div>
 
@@ -894,6 +949,31 @@ function renderHabitsCard(t) {
   `;
 }
 
+function renderDumpsCard() {
+  const list = S.dumps || [];
+  return `
+    <section class="c">
+      <div class="flex between mb2">
+        <h2 class="fd" style="font-size:1.1rem">⚡ Apuntado en volcado</h2>
+        <button class="b bsm" data-a="dump">+ Apuntar</button>
+      </div>
+      <p class="mu mb2" style="font-size:.78rem">Cosas o dudas que te vinieron a la cabeza para no perder el hiperfoco:</p>
+      ${list.length ? list.map(item => `
+        <div class="row flex-wrap">
+          <div class="flex1">
+            <div style="font-weight:700;font-size:.9rem">${esc(item.t)}</div>
+            <div class="mu" style="font-size:.72rem">${esc(item.d || today())}</div>
+          </div>
+          <div class="flex">
+            <button class="b bsm" data-a="dump_to_task" data-id="${item.id}" title="Pasar a tarea">A tarea</button>
+            <button class="b bsm" data-a="del_dump" data-id="${item.id}" title="Quitar">✕</button>
+          </div>
+        </div>
+      `).join('') : `<p class="mu" style="font-size:.84rem">Vacío. Pulsa <strong>⚡ Volcado</strong> cuando te venga algo a la mente.</p>`}
+    </section>
+  `;
+}
+
 function viewHoy() {
   const lv = Math.floor(S.pet.pts / 50) + 1;
   const t = today();
@@ -908,19 +988,21 @@ function viewHoy() {
     return out;
   };
 
-  let miniCells = DN.map(d => `<div class="mu" style="text-align:center;font-size:.62rem;font-weight:800">${d}</div>`).join('');
+  let miniCells = DN.map(d => `<div class="mu" style="text-align:center;font-size:.64rem;font-weight:800">${d}</div>`).join('');
   for (let i = 0; i < off; i++) miniCells += '<div></div>';
   for (let d = 1; d <= dim; d++) {
     const ds = CAL.y + '-' + pad(CAL.m + 1) + '-' + pad(d);
     const hasEv = evsFor(ds).length > 0;
     miniCells += `<button class="cal-mini-day ${ds === CAL.sel ? 'sel' : ''} ${ds === t ? 'tod' : ''}" data-a="cday" data-d="${ds}">
       <span>${d}</span>
-      ${hasEv ? `<span style="width:4px;height:4px;border-radius:50%;background:#ff6b6b;position:absolute;bottom:2px"></span>` : ''}
+      ${hasEv ? `<span style="width:5px;height:5px;border-radius:50%;background:${ds === CAL.sel ? '#1a1530' : '#ff6b6b'};position:absolute;bottom:3px"></span>` : ''}
     </button>`;
   }
 
+  const selEvs = evsFor(CAL.sel);
+
   const petCard = `
-    <section class="c" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;min-height:230px">
+    <section class="c" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;min-height:240px">
       <div class="flex" style="gap:12px">
         <div class="pw" style="flex-shrink:0"><div class="relative" data-a="pet">${petSVG(S.pet.k, S.pet.on, false)}</div></div>
         <div class="flex1">
@@ -939,17 +1021,27 @@ function viewHoy() {
   `;
 
   const miniCalCard = `
-    <section class="c" style="margin-bottom:0;padding:14px;min-height:230px;display:flex;flex-direction:column;justify-content:space-between">
+    <section class="c" style="margin-bottom:0;padding:14px;min-height:240px;display:flex;flex-direction:column;justify-content:space-between">
       <div>
         <div class="flex between mb2">
-          <button class="b bsm" style="padding:3px 8px;font-size:.72rem" data-a="cprev">◀</button>
-          <span class="fd" style="font-size:.9rem">${MN[CAL.m].slice(0, 3)} ${CAL.y}</span>
-          <button class="b bsm" style="padding:3px 8px;font-size:.72rem" data-a="cnext">▶</button>
+          <button class="b bsm" style="padding:3px 9px;font-size:.74rem" data-a="cprev">◀</button>
+          <span class="fd" style="font-size:.92rem">${MN[CAL.m]} ${CAL.y}</span>
+          <button class="b bsm" style="padding:3px 9px;font-size:.74rem" data-a="cnext">▶</button>
         </div>
         <div class="cal-mini-grid">${miniCells}</div>
       </div>
-      <div class="mt2" style="font-size:.74rem">
-        ${evsFor(CAL.sel).slice(0, 1).map(x => `<div class="mu" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📌 ${CAL.sel}: ${esc(x.t)}</div>`).join('') || `<div class="mu">Día ${CAL.sel.slice(5)}</div>`}
+      <div class="mt2" style="font-size:.76rem;background:var(--cd2);padding:8px 10px;border-radius:14px">
+        <div style="font-weight:800;margin-bottom:4px">📅 ${CAL.sel}</div>
+        ${selEvs.length ? selEvs.map(x => `
+          <div class="flex between" style="gap:6px;margin-top:2px">
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">• ${esc(x.t)}</span>
+            ${x.id ? `<button class="b bsm" style="padding:1px 6px;font-size:.68rem" data-a="del_cal_ev" data-id="${x.id}">✕</button>` : ''}
+          </div>
+        `).join('') : `<div class="mu">Sin eventos este día</div>`}
+        <div class="flex mt2" style="gap:6px">
+          <input id="cal_ev_inp" placeholder="Añadir aviso o fecha..." style="padding:5px 9px;font-size:.76rem">
+          <button class="b bp bsm" style="padding:5px 10px;font-size:.74rem" data-a="add_cal_ev">+</button>
+        </div>
       </div>
     </section>
   `;
@@ -971,7 +1063,7 @@ function viewHoy() {
               <span style="${i.done ? 'text-decoration:line-through' : ''}">${esc(i.t)}</span>
               ${s ? `<span class="tag" style="background:${s.c}33;color:${s.c}">${esc(s.n)}</span>` : ''}
             </span>
-            <span class="mu" style="font-size:.75rem">${i.e > i.s ? (i.e - i.s) + 'm' : ''}</span>
+            <span class="mu" style="font-size:.75rem">${i.e > i.s ? fmtDur(i.e - i.s) : ''}</span>
           </div>`;
       }).join('') : `
         <div style="text-align:center;padding:24px 10px">
@@ -986,6 +1078,7 @@ function viewHoy() {
     <div class="grid2">
       <div>
         <div class="top-pair mb3">${petCard}${miniCalCard}</div>
+        ${renderDumpsCard()}
         ${renderHabitsCard(t)}
       </div>
       <div>
@@ -1019,13 +1112,13 @@ function viewRut() {
         <span style="width:10px;height:10px;border-radius:50%;background:${PC[x.p]}"></span>
         <span class="flex1">
           <strong>${esc(x.t)}</strong>
-          ${s ? `<span class="tag" style="background:${s.c}33;color:${s.c}">${esc(s.n)}${dist === 1 ? ' · Mañana' : ''}</span>` : ''}
+          ${s ? `<span class="tag" style="background:${s.c}33;color:${s.c}">${esc(s.n)}${dist === 1 ? ' · Mañana' : ''}</span>` : `<span class="tag" style="background:var(--cd);color:var(--mu)">Tarea / Casa</span>`}
           ${x.fixedTime ? `<span class="tag" style="background:#ffb34733;color:#ffb347">⏰ Fija ${x.fixedTime}</span>` : ''}
         </span>
-        <span class="mu" style="font-size:.78rem">${PL[x.p]} · ${x.m} min</span>
+        <span class="mu" style="font-size:.78rem">${PL[x.p]} · ${fmtDur(x.m)}</span>
         <button class="b bsm" data-a="delt" data-id="${x.id}">🗑️</button>
       </div>`;
-  }).join('') || `<p class="mu" style="font-size:.86rem">Añade tus deberes, estudio o compromisos con hora fija.</p>`;
+  }).join('') || `<p class="mu" style="font-size:.86rem">Añade deberes, estudio, tareas o cosas de casa (ej. "poner lavadora") con horas y minutos.</p>`;
 
   const findeForm = fin ? `
     <div class="c" style="background:var(--cd2)">
@@ -1042,7 +1135,7 @@ function viewRut() {
       ${W.hasOut === 'si' ? `
         <div class="g2 mb2">
           <div><label class="mu" style="font-size:.78rem">Hora salida</label><input type="time" data-c="w" data-k="outStart" value="${W.outStart}"></div>
-          <div><label class="mu" style="font-size:.78rem">Horas fuera</label><input type="number" min="1" max="12" data-c="w" data-k="outHours" value="${W.outHours}"></div>
+          <div><label class="mu" style="font-size:.78rem">Horas fuera</label><input type="number" min="0.5" max="12" step="0.5" data-c="w" data-k="outHours" value="${W.outHours}"></div>
         </div>
       ` : ''}
 
@@ -1066,7 +1159,6 @@ function viewRut() {
               <div><label class="mu" style="font-size:.78rem">Duración partido (min)</label><input type="number" data-c="w" data-k="matchDur" value="${W.matchDur}"></div>
               <div><label class="mu" style="font-size:.78rem">Ducha post-partido (min)</label><input type="number" data-c="w" data-k="matchShower" value="${W.matchShower}"></div>
             </div>
-            <p class="mu mt2" style="font-size:.76rem">Trayecto de vuelta automático: ${W.matchTravel} min.</p>
           ` : ''}
         </div>
       ` : ''}
@@ -1079,33 +1171,38 @@ function viewRut() {
     <section class="c">
       <div class="flex between mb2">
         <h2 class="fd" style="font-size:1.15rem">${fin ? 'Planificar hoy · ' + todayLabel : 'Planificar la tarde'}</h2>
-        ${(!isWeekend && isFriEvening) ? `
-          <div class="flex">
-            <button class="b bsm ${!fin ? 'bp' : ''}" data-a="wmode" data-m="tarde">Tarde</button>
-            <button class="b bsm ${fin ? 'bp' : ''}" data-a="wmode" data-m="finde">Finde</button>
-          </div>
-        ` : `<span class="tag" style="background:var(--cd2);color:var(--mu)">${isWeekend ? 'Modo finde · solo ' + todayLabel : 'Día entre semana'}</span>`}
+        <span class="tag" style="background:var(--cd2);color:var(--mu)">${isWeekend ? 'Modo finde · solo ' + todayLabel : 'Día entre semana'}</span>
       </div>
 
       ${taskHtml}
 
       <div class="g2 mt3">
-        <input id="t_n" placeholder="Tarea o compromiso">
+        <input id="t_n" placeholder="Ej. Deberes mates, poner lavadora, tender...">
         <select id="t_s">
-          <option value="">Sin asignatura</option>
+          <option value="">Tarea / casa (sin asignatura)</option>
           ${S.subs.map(s => `<option value="${s.id}">${esc(s.n)}</option>`).join('')}
         </select>
       </div>
-      <div class="g3 mt2">
+      <div class="g4 mt2">
         <select id="t_p">
           <option value="3">Prioridad Alta</option>
           <option value="2" selected>Prioridad Media</option>
           <option value="1">Prioridad Baja</option>
         </select>
-        <input id="t_m" type="number" min="5" value="20" placeholder="Duración (min)">
-        <input id="t_fix" type="time" title="Opcional: hora exacta fija">
+        <div>
+          <label class="mu" style="font-size:.72rem">Horas</label>
+          <input id="t_h" type="number" min="0" max="10" value="0">
+        </div>
+        <div>
+          <label class="mu" style="font-size:.72rem">Minutos</label>
+          <input id="t_m" type="number" min="0" max="59" value="30">
+        </div>
+        <div>
+          <label class="mu" style="font-size:.72rem">Hora fija (opcional)</label>
+          <input id="t_fix" type="time">
+        </div>
       </div>
-      <button class="b mt2" data-a="addt">+ Añadir a la lista</button>
+      <button class="b mt2" data-a="addt">+ Añadir a la rutina</button>
 
       ${!fin ? `
         <div class="g2 mt3">
@@ -1127,7 +1224,7 @@ function viewRut() {
           <div class="row">
             <span class="fd tabular" style="width:46px;font-weight:700">${ft(i.s)}</span>
             <span class="flex1">${esc(i.t)}</span>
-            <span class="mu" style="font-size:.78rem">${i.e > i.s ? (i.e - i.s) + ' min' : ''}</span>
+            <span class="mu" style="font-size:.78rem">${i.e > i.s ? fmtDur(i.e - i.s) : ''}</span>
           </div>
         `).join('')}
         ${S.plan.left?.length ? `<p style="color:#ffb347;font-size:.84rem">No cabían: ${S.plan.left.map(esc).join(', ')}</p>` : ''}
@@ -1159,7 +1256,7 @@ function calcSubAvg(sId) {
   const s = sub(sId);
   const gs = S.grades.filter(g => g.s === sId);
   if (!gs.length) return null;
-  const weights = { ex: Number(s.wEx || 0), dos: Number(s.wDos || 0), otr: Number(s.wOtr || 0) };
+  const weights = { ex: Number(s.wEx ?? 0), dos: Number(s.wDos ?? 0), otr: Number(s.wOtr ?? 0) };
   let num = 0, den = 0;
   ['ex', 'dos', 'otr'].forEach(cat => {
     const arr = gs.filter(g => g.cat === cat).map(g => g.g);
@@ -1173,6 +1270,54 @@ function calcSubAvg(sId) {
 }
 
 function viewNotas() {
+  const subBar = `
+    <div class="flex flex-wrap mb3">
+      <button class="b bsm ${NOTAS_SUB === 'notas' ? 'bp' : ''}" data-a="notassub" data-m="notas">Notas y Exámenes</button>
+      <button class="b bsm ${NOTAS_SUB === 'horario' ? 'bp' : ''}" data-a="notassub" data-m="horario">Horario y Asignaturas</button>
+    </div>
+  `;
+
+  if (NOTAS_SUB === 'horario') {
+    return subBar + `
+      <section class="c">
+        <h2 class="fd mb2" style="font-size:1.1rem">Horario del instituto</h2>
+        <div style="overflow-x:auto">
+          <table>
+            <tr><th>Hora</th>${DN.slice(0, 5).map(d => `<th class="mu" style="font-size:.8rem">${d}</th>`).join('')}</tr>
+            ${S.slots.map((sl, i) => `
+              <tr>
+                <td style="width:90px"><input type="time" value="${sl}" data-c="slot" data-i="${i}" style="padding:5px"></td>
+                ${[0, 1, 2, 3, 4].map(d => {
+                  const val = S.grid[d + '-' + i] || '';
+                  const sj = val ? sub(val) : null;
+                  return `<td><select data-c="cell" data-k="${d}-${i}" style="padding:5px;background:${sj ? sj.c + '44' : 'var(--cd2)'}">
+                    <option value="">—</option>
+                    ${S.subs.map(x => `<option value="${x.id}" ${x.id === val ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}
+                  </select></td>`;
+                }).join('')}
+              </tr>
+            `).join('')}
+          </table>
+        </div>
+        <div class="flex mt2">
+          <button class="b bsm" data-a="addslot">+ Añadir hora</button>
+          <button class="b bsm" data-a="delslot">Quitar última hora</button>
+        </div>
+      </section>
+      <section class="c">
+        <h2 class="fd mb2" style="font-size:1.1rem">Asignaturas</h2>
+        ${S.subs.map(x => `
+          <div class="row">
+            <input type="color" data-c="sc" data-id="${x.id}" value="${x.c}" style="width:46px;padding:2px">
+            <input data-c="sn" data-id="${x.id}" value="${esc(x.n)}">
+            <button class="b bsm" data-a="dels" data-id="${x.id}">🗑️</button>
+          </div>
+        `).join('')}
+        <button class="b bsm mt2" data-a="adds">+ Nueva asignatura</button>
+      </section>
+    `;
+  }
+
   const t = today();
   const upcoming = [...S.exams].filter(e => e.d >= t).sort((a, b) => a.d.localeCompare(b.d));
   const pendingGradeExams = S.exams.filter(e => e.d <= t && e.gradeVal == null);
@@ -1181,7 +1326,7 @@ function viewNotas() {
   const validAvgs = subAvgs.filter(x => x.avg != null).map(x => x.avg);
   const globalAvg = validAvgs.length ? (validAvgs.reduce((a, b) => a + b, 0) / validAvgs.length).toFixed(2) : '–';
 
-  return `
+  return subBar + `
     ${pendingGradeExams.length ? `
       <section class="c" style="border-color:#ff6b6b">
         <h2 class="fd mb2" style="font-size:1.05rem;color:#ff8a8a">⚠️ Exámenes pendientes de poner nota</h2>
@@ -1257,11 +1402,12 @@ function viewNotas() {
 
     <section class="c">
       <div class="flex between mb2">
-        <h2 class="fd" style="font-size:1.15rem">Asignaturas y medias</h2>
+        <h2 class="fd" style="font-size:1.15rem">Asignaturas y porcentajes</h2>
         <span class="tag" style="background:var(--ac);color:#1a1530;font-size:.85rem">Media ${esc(S.profile.course)}: ${globalAvg}</span>
       </div>
       ${subAvgs.map(({ s, avg }) => {
-        const totW = Number(s.wEx || 0) + Number(s.wDos || 0) + Number(s.wOtr || 0);
+        const wEx = Number(s.wEx ?? 0), wDos = Number(s.wDos ?? 0), wOtr = Number(s.wOtr ?? 0);
+        const totW = wEx + wDos + wOtr;
         return `
           <div class="c" style="background:var(--cd2);padding:12px;border-left:5px solid ${s.c}">
             <div class="flex between mb2">
@@ -1274,12 +1420,13 @@ function viewNotas() {
                 <button class="b bsm" data-a="tg_sub_ex" data-id="${s.id}">${s.hasEx !== false ? 'Quitar exámenes' : 'Activar exámenes'}</button>
               </div>
             </div>
+            <p class="mu mb2" style="font-size:.74rem">Pon 0% en lo que no cuente en esta asignatura (ej. actitud = 0%).</p>
             <div class="g3 mb2">
-              <div><label class="mu" style="font-size:.72rem">% Exámenes</label><input type="number" min="0" max="100" data-c="sw" data-id="${s.id}" data-k="wEx" value="${s.wEx}"></div>
-              <div><label class="mu" style="font-size:.72rem">% Dossier</label><input type="number" min="0" max="100" data-c="sw" data-id="${s.id}" data-k="wDos" value="${s.wDos}"></div>
-              <div><label class="mu" style="font-size:.72rem">% Actitud / Otros</label><input type="number" min="0" max="100" data-c="sw" data-id="${s.id}" data-k="wOtr" value="${s.wOtr}"></div>
+              <div><label class="mu" style="font-size:.72rem">% Exámenes</label><input type="number" min="0" max="100" data-c="sw" data-id="${s.id}" data-k="wEx" value="${wEx}"></div>
+              <div><label class="mu" style="font-size:.72rem">% Dossier / Trabajos</label><input type="number" min="0" max="100" data-c="sw" data-id="${s.id}" data-k="wDos" value="${wDos}"></div>
+              <div><label class="mu" style="font-size:.72rem">% Actitud / Otros</label><input type="number" min="0" max="100" data-c="sw" data-id="${s.id}" data-k="wOtr" value="${wOtr}"></div>
             </div>
-            ${totW !== 100 ? `<div style="color:#ffb347;font-size:.76rem">Los porcentajes suman ${totW}% (deberían sumar 100%).</div>` : ''}
+            ${totW !== 100 ? `<div style="color:#ffb347;font-size:.76rem">Suma actual: ${totW}% (ajústalo a 100% si quieres media ponderada).</div>` : ''}
             <div class="flex flex-wrap mt2">
               ${S.grades.filter(g => g.s === s.id).map(g => `<button class="b bsm" data-a="delg" data-id="${g.id}">${esc(g.n)}: ${g.g} (${g.cat}) ✕</button>`).join('')}
             </div>
@@ -1369,22 +1516,20 @@ function viewDia() {
   const t = today();
   const entry = S.diary[t] || (S.diary[t] = { m: '', g: ['', '', ''], l: '' });
   const doneToday = S.habits.filter(h => h.l.includes(t));
-  const pastDays = Object.keys(S.diary).filter(d => d !== t).sort().reverse();
   const todayExams = S.exams.filter(e => e.d === t);
 
   const subTabs = `
     <div class="flex flex-wrap mb3" style="gap:10px">
       <button class="b ${DIA_SUB === 'normal' ? 'bp' : ''}" data-a="diasub" data-m="normal">Diario</button>
-      <button class="b ${DIA_SUB === 'basquet' ? 'bp' : ''}" data-a="diasub" data-m="basquet">Diario de básquet</button>
+      ${S.profile.sportComp ? `<button class="b ${DIA_SUB === 'basquet' ? 'bp' : ''}" data-a="diasub" data-m="basquet">Diario de básquet</button>` : ''}
       <button class="b ${DIA_SUB === 'examenes' ? 'bp' : ''}" data-a="diasub" data-m="examenes">Diario de exámenes</button>
     </div>
   `;
 
-  if (DIA_SUB === 'basquet') {
+  if (DIA_SUB === 'basquet' && S.profile.sportComp) {
     return subTabs + `
       <section class="c">
         <h2 class="fd mb2" style="font-size:1.15rem">Diario de básquet</h2>
-        <p class="mu mb2" style="font-size:.82rem">Apunta cómo te ha ido el partido para recordar rivales, liga y sensaciones.</p>
         <div class="g2 mb2">
           <input id="md_opp" placeholder="Contrincante">
           <input id="md_res" placeholder="Resultado (ej. Ganamos 54-48)">
@@ -1447,93 +1592,84 @@ function viewDia() {
     `;
   }
 
+  const off = wdOf(new Date(DCAL.y, DCAL.m, 1));
+  const dim = new Date(DCAL.y, DCAL.m + 1, 0).getDate();
+  let dCells = DN.map(d => `<div class="mu" style="text-align:center;font-size:.7rem;font-weight:800">${d}</div>`).join('');
+  for (let i = 0; i < off; i++) dCells += '<div></div>';
+  for (let d = 1; d <= dim; d++) {
+    const ds = DCAL.y + '-' + pad(DCAL.m + 1) + '-' + pad(d);
+    const de = S.diary[ds];
+    const hasEntry = !!(de && (de.m || (de.g || []).some(Boolean) || de.l));
+    dCells += `<button class="cal-mini-day ${ds === DCAL.sel ? 'sel' : ''} ${ds === t ? 'tod' : ''} ${hasEntry ? 'has-diary' : ''}" data-a="dcday" data-d="${ds}">${d}</button>`;
+  }
+
+  const selEntry = S.diary[DCAL.sel];
+  const selHasContent = !!(selEntry && (selEntry.m || (selEntry.g || []).some(Boolean) || selEntry.l));
+
   return subTabs + `
-    <section class="c">
-      <h2 class="fd mb2" style="font-size:1.15rem">Diario de hoy (${t})</h2>
-      <p class="mu mb2" style="font-size:.86rem">¿Cómo ha ido el día y cómo te has sentido?</p>
-      <div class="flex flex-wrap mb3">
-        ${emotionList(g).map(em => `
-          <button class="b bsm ${entry.m === em ? 'bp' : ''}" data-a="dmood" data-v="${esc(em)}">${esc(em)}</button>
-        `).join('')}
+    <div class="grid2">
+      <div>
+        <section class="c">
+          <h2 class="fd mb2" style="font-size:1.15rem">Diario de hoy (${t})</h2>
+          <p class="mu mb2" style="font-size:.86rem">¿Cómo ha ido el día y cómo te has sentido?</p>
+          <div class="flex flex-wrap mb3">
+            ${emotionList(g).map(em => `
+              <button class="b bsm ${entry.m === em ? 'bp' : ''}" data-a="dmood" data-v="${esc(em)}">${esc(em)}</button>
+            `).join('')}
+          </div>
+
+          <div class="fd mb2" style="font-size:.95rem">3 cosas buenas de hoy</div>
+          ${[0, 1, 2].map(i => `<input id="dg_${i}" class="mb2" placeholder="Cosa buena ${i + 1}" value="${esc(entry.g[i] || '')}">`).join('')}
+
+          <div class="fd mt2 mb2" style="font-size:.95rem">Hábitos que has hecho hoy</div>
+          <div class="mb3">
+            ${doneToday.length
+              ? doneToday.map(h => `<span class="tag" style="background:var(--ac);color:#1a1530">✓ ${esc(h.n)}</span>`).join('')
+              : `<span class="mu" style="font-size:.84rem">Aún no has marcado hábitos hoy.</span>`}
+          </div>
+
+          <div class="fd mb2" style="font-size:.95rem">Algo que he aprendido hoy</div>
+          <textarea id="dl_txt" rows="3" placeholder="Hoy he aprendido que...">${esc(entry.l || '')}</textarea>
+          <button class="b bp mt2" data-a="sdia">Guardar diario de hoy</button>
+        </section>
       </div>
 
-      <div class="fd mb2" style="font-size:.95rem">3 cosas buenas de hoy</div>
-      ${[0, 1, 2].map(i => `<input id="dg_${i}" class="mb2" placeholder="Cosa buena ${i + 1}" value="${esc(entry.g[i] || '')}">`).join('')}
+      <div>
+        <section class="c">
+          <div class="flex between mb2">
+            <h2 class="fd" style="font-size:1.1rem">Calendario del diario</h2>
+            <div class="flex">
+              <button class="b bsm" data-a="dcprev">◀</button>
+              <span class="fd" style="font-size:.9rem">${MN[DCAL.m]} ${DCAL.y}</span>
+              <button class="b bsm" data-a="dcnext">▶</button>
+            </div>
+          </div>
+          <p class="mu mb2" style="font-size:.76rem">El puntito verde indica día escrito. Pulsa un día para verlo:</p>
+          <div class="cal-mini-grid mb3">${dCells}</div>
 
-      <div class="fd mt2 mb2" style="font-size:.95rem">Hábitos que has hecho hoy</div>
-      <div class="mb3">
-        ${doneToday.length
-          ? doneToday.map(h => `<span class="tag" style="background:var(--ac);color:#1a1530">✓ ${esc(h.n)}</span>`).join('')
-          : `<span class="mu" style="font-size:.84rem">Aún no has marcado hábitos hoy.</span>`}
+          <div class="row" style="display:block;background:var(--cd2)">
+            <div class="flex between mb2">
+              <strong>Día seleccionado: ${DCAL.sel}</strong>
+              ${selEntry?.m ? `<span class="tag" style="background:var(--ac);color:#1a1530">${esc(selEntry.m)}</span>` : ''}
+            </div>
+            ${selHasContent ? `
+              ${(selEntry.g || []).filter(Boolean).length ? `<div style="font-size:.86rem;margin-bottom:4px">✨ ${selEntry.g.filter(Boolean).map(esc).join(' · ')}</div>` : ''}
+              ${selEntry.l ? `<div class="mu" style="font-size:.85rem">💡 Aprendí: ${esc(selEntry.l)}</div>` : ''}
+            ` : `<div class="mu" style="font-size:.84rem">No escribiste nada este día.</div>`}
+          </div>
+        </section>
       </div>
-
-      <div class="fd mb2" style="font-size:.95rem">Algo que he aprendido hoy</div>
-      <textarea id="dl_txt" rows="3" placeholder="Hoy he aprendido que...">${esc(entry.l || '')}</textarea>
-      <button class="b bp mt2" data-a="sdia">Guardar diario de hoy</button>
-    </section>
-
-    <section class="c">
-      <h2 class="fd mb2" style="font-size:1.1rem">Diarios de otros días</h2>
-      ${pastDays.length ? pastDays.map(d => {
-        const x = S.diary[d];
-        return `
-          <div class="row" style="display:block">
-            <div class="flex between"><strong>${d}</strong>${x.m ? `<span class="tag" style="background:var(--ac);color:#1a1530">${esc(x.m)}</span>` : ''}</div>
-            ${(x.g || []).filter(Boolean).length ? `<div style="font-size:.85rem;margin-top:4px">✨ ${x.g.filter(Boolean).map(esc).join(' · ')}</div>` : ''}
-            ${x.l ? `<div class="mu" style="font-size:.84rem;margin-top:3px">💡 Aprendí: ${esc(x.l)}</div>` : ''}
-          </div>`;
-      }).join('') : `<p class="mu" style="font-size:.85rem">Aquí aparecerán tus entradas de días anteriores.</p>`}
-    </section>
+    </div>
   `;
 }
 
 function viewAjus() {
   const g = S.profile.gender;
   const cols = ['#ffd166', '#ff7eb6', '#5eead4', '#7cc4ff', '#b79cff', '#ff9a6b', '#34d399'];
-  const tabs = [['hor', 'Horario'], ['ext', 'Extraescolares'], ['pet', 'Mascota'], ['perf', 'Perfil y Cuenta']];
+  const tabs = [['ext', 'Extraescolares'], ['pet', 'Mascota'], ['perf', 'Perfil y Cuenta']];
+  if (AJ !== 'ext' && AJ !== 'pet' && AJ !== 'perf') AJ = 'perf';
 
   let body = '';
-  if (AJ === 'hor') {
-    body = `
-      <section class="c">
-        <h2 class="fd mb2" style="font-size:1.1rem">Horario del instituto</h2>
-        <div style="overflow-x:auto">
-          <table>
-            <tr><th>Hora</th>${DN.slice(0, 5).map(d => `<th class="mu" style="font-size:.8rem">${d}</th>`).join('')}</tr>
-            ${S.slots.map((sl, i) => `
-              <tr>
-                <td style="width:90px"><input type="time" value="${sl}" data-c="slot" data-i="${i}" style="padding:5px"></td>
-                ${[0, 1, 2, 3, 4].map(d => {
-                  const val = S.grid[d + '-' + i] || '';
-                  const sj = val ? sub(val) : null;
-                  return `<td><select data-c="cell" data-k="${d}-${i}" style="padding:5px;background:${sj ? sj.c + '44' : 'var(--cd2)'}">
-                    <option value="">—</option>
-                    ${S.subs.map(x => `<option value="${x.id}" ${x.id === val ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}
-                  </select></td>`;
-                }).join('')}
-              </tr>
-            `).join('')}
-          </table>
-        </div>
-        <div class="flex mt2">
-          <button class="b bsm" data-a="addslot">+ Añadir hora</button>
-          <button class="b bsm" data-a="delslot">Quitar última hora</button>
-        </div>
-      </section>
-      <section class="c">
-        <h2 class="fd mb2" style="font-size:1.1rem">Asignaturas</h2>
-        ${S.subs.map(x => `
-          <div class="row">
-            <input type="color" data-c="sc" data-id="${x.id}" value="${x.c}" style="width:46px;padding:2px">
-            <input data-c="sn" data-id="${x.id}" value="${esc(x.n)}">
-            <button class="b bsm" data-a="dels" data-id="${x.id}">🗑️</button>
-          </div>
-        `).join('')}
-        <button class="b bsm mt2" data-a="adds">+ Nueva asignatura</button>
-      </section>
-    `;
-  }
-
   if (AJ === 'ext') {
     body = `
       <section class="c">
@@ -1551,14 +1687,14 @@ function viewAjus() {
         `).join('') || `<p class="mu mb2">No tienes extraescolares fijas apuntadas.</p>`}
         <h3 class="fd mt3 mb2" style="font-size:.95rem">+ Añadir extraescolar</h3>
         <div class="g3 mb2">
-          <input id="ex_n" placeholder="Actividad (ej. Básquet)">
+          <input id="ex_n" placeholder="Actividad">
           <select id="ex_d">${DL.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select>
           <input id="ex_t" type="time" value="18:15">
         </div>
         <div class="g3">
           <div><label class="mu" style="font-size:.74rem">Duración (min)</label><input id="ex_u" type="number" value="60"></div>
-          <div><label class="mu" style="font-size:.74rem">Margen antes (min)</label><input id="ex_b" type="number" value="45"></div>
-          <div><label class="mu" style="font-size:.74rem">Ducha + vuelta después (min)</label><input id="ex_a" type="number" value="40"></div>
+          <div><label class="mu" style="font-size:.74rem">Margen antes (min)</label><input id="ex_b" type="number" value="30"></div>
+          <div><label class="mu" style="font-size:.74rem">Margen después (min)</label><input id="ex_a" type="number" value="30"></div>
         </div>
         <button class="b bp mt2" data-a="addex">+ Guardar extraescolar</button>
       </section>
@@ -1595,7 +1731,7 @@ function viewAjus() {
     body = `
       <section class="c">
         <h2 class="fd mb2" style="font-size:1.1rem">Perfil, colores y cuenta</h2>
-        <p class="mu mb2" style="font-size:.8rem">Cuenta sincronizada: <strong>${esc(curEmail)}</strong></p>
+        <p class="mu mb2" style="font-size:.8rem">Cuenta: <strong>${esc(curEmail)}</strong></p>
         <div class="g2 mb2">
           <div><label class="mu" style="font-size:.78rem">Nombre o apodo</label><input data-c="pr_name" value="${esc(S.profile.name)}"></div>
           <div><label class="mu" style="font-size:.78rem">Edad</label><input type="number" data-c="pr_age" value="${S.profile.age}"></div>
@@ -1613,10 +1749,10 @@ function viewAjus() {
         <div class="g3 mb2">
           <div><label class="mu" style="font-size:.78rem">Salida instituto</label><input type="time" data-c="out" value="${S.out}"></div>
           <div><label class="mu" style="font-size:.78rem">Hora dormir</label><input type="time" data-c="bed" value="${S.bed}"></div>
-          <div><label class="mu" style="font-size:.78rem">Competición findes</label>
+          <div><label class="mu" style="font-size:.78rem">Básquet / competición</label>
             <select data-c="pr_sport">
-              <option value="si" ${S.profile.sportComp ? 'selected' : ''}>Sí</option>
               <option value="no" ${!S.profile.sportComp ? 'selected' : ''}>No</option>
+              <option value="si" ${S.profile.sportComp ? 'selected' : ''}>Sí</option>
             </select>
           </div>
         </div>
@@ -1633,9 +1769,8 @@ function viewAjus() {
           <button class="b bsm" data-a="chg_pass">Cambiar contraseña</button>
         </div>
         <div class="flex flex-wrap">
-          <button class="b bp bsm" data-a="force_sync">☁️ Forzar sincronización ahora</button>
-          <button class="b bsm" data-a="req_notif">🔔 Activar avisos en este dispositivo</button>
-          <button class="b bsm" data-a="test_out_notif">🧪 Probar aviso salida insti</button>
+          <button class="b bp bsm" data-a="force_sync">☁️ Sincronizar ahora</button>
+          <button class="b bsm" data-a="req_notif">🔔 Activar avisos</button>
           <button class="b bsm" data-a="dl_backup">Descargar respaldo</button>
           <button class="b bsm" data-a="imp_data">Importar respaldo</button>
           <button class="b bsm" data-a="logout">Cerrar sesión</button>
@@ -1687,10 +1822,11 @@ function renderOv() {
   }
   if (OV === 'dump') {
     h = `<div class="ov"><div class="c" style="width:100%;max-width:440px">
-      <h2 class="fd mb2">Volcado rápido</h2>
-      <textarea id="dmp" rows="3" placeholder="Apunta cualquier idea o tarea rápida..."></textarea>
+      <h2 class="fd mb2">⚡ Volcado rápido</h2>
+      <p class="mu mb2" style="font-size:.8rem">Apunta cualquier idea, tarea o curiosidad (ej. "¿cuántos corazones tiene un pulpo?") para verlo en Inicio sin perder el hilo.</p>
+      <textarea id="dmp" rows="3" placeholder="Escribe aquí..."></textarea>
       <div class="flex mt2">
-        <button class="b bp" data-a="sd">Pasar a mis tareas</button>
+        <button class="b bp" data-a="sd">Guardar en Inicio</button>
         <button class="b" data-a="co">Cerrar</button>
       </div>
     </div></div>`;
@@ -1734,15 +1870,14 @@ function navIcon(k) {
     est: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2h5"/>',
     notas: '<path d="M22 9L12 4 2 9l10 5 10-5z"/><path d="M6 11.5V16c0 1.8 2.7 3.5 6 3.5s6-1.7 6-3.5v-4.5"/>',
     metas: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
-    dia: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
-    ajus: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06-.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06-.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'
+    dia: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'
   };
   return `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[k] || ''}</svg>`;
 }
 
 const TB = [
   ['hoy', 'Inicio'], ['rut', 'Rutina'], ['est', 'Estudio'],
-  ['notas', 'Notas'], ['metas', 'Metas'], ['dia', 'Diario'], ['ajus', 'Ajustes']
+  ['notas', 'Notas'], ['metas', 'Metas'], ['dia', 'Diario']
 ];
 
 function render() {
@@ -1750,7 +1885,7 @@ function render() {
   if (!S) { renderAuth(); return; }
   document.documentElement.dataset.theme = S.theme || 'dark';
   document.documentElement.style.setProperty('--ac', S.ac || '#ffd166');
-  if (!S.setupDone) { renderOnboarding(); return; }
+  if (S.setupDone === false) { renderOnboarding(); return; }
 
   $('fabBtn').style.display = 'flex';
   const views = { hoy: viewHoy, rut: viewRut, est: viewEst, notas: viewNotas, metas: viewMetas, dia: viewDia, ajus: viewAjus };
@@ -1764,7 +1899,7 @@ function render() {
         <button class="b bsm" data-a="blk">🫧 Me bloqueé</button>
       </div>
     </header>
-    ${views[T]()}
+    ${(views[T] || viewHoy)()}
     <nav class="nav">
       <div class="nav-in">
         ${TB.map(([k, lbl]) => `<button class="nb ${T === k ? 'on' : ''}" data-a="tab" data-t="${k}">${navIcon(k)}<span>${lbl}</span></button>`).join('')}
@@ -1788,14 +1923,14 @@ function fireExitSchoolNotification(forceTest) {
   } else {
     triggerAlert({
       title: '¡Has salido del instituto, ' + S.profile.name + '!',
-      body: (forceTest ? '[Prueba] ' : '') + 'De camino a casa: ¿organizamos ya tu rutina de esta tarde para llegar y ponerte a tope?',
+      body: (forceTest ? '[Prueba] ' : '') + 'De camino a casa: ¿organizamos ya tu rutina de esta tarde?',
       goTab: 'rut'
     });
   }
 }
 
 function checkSmartNotifications() {
-  if (!S || !S.setupDone) return;
+  if (!S || S.setupDone === false) return;
   S.fired = S.fired || {};
   const now = new Date();
   const t = today();
@@ -1843,6 +1978,7 @@ document.addEventListener('click', async e => {
 
     if (auth) {
       authBusy = true;
+      pendingIsSignUp = (a === 'do_reg');
       render();
       try {
         if (a === 'do_reg') {
@@ -1853,6 +1989,7 @@ document.addEventListener('click', async e => {
           toast('Abriendo tu cuenta...');
         }
       } catch (err) {
+        pendingIsSignUp = false;
         authBusy = false;
         render();
         const code = err?.code || '';
@@ -1871,6 +2008,7 @@ document.addEventListener('click', async e => {
     if (a === 'do_reg') {
       if (dbMap[email]) { toast('Ya existe una cuenta con ese correo'); return; }
       dbMap[email] = defaultData(email);
+      dbMap[email].setupDone = false;
       dbMap[email].pass = pass;
       localStorage.setItem(DB_KEY, JSON.stringify(dbMap));
     } else {
@@ -1907,6 +2045,7 @@ document.addEventListener('click', async e => {
   }
 
   if (a === 'tab') { T = b.dataset.t; render(); return; }
+  if (a === 'notassub') { NOTAS_SUB = b.dataset.m; render(); return; }
   if (a === 'aj') { AJ = b.dataset.k; render(); return; }
   if (a === 'diasub') { DIA_SUB = b.dataset.m; render(); return; }
   if (a === 'wmode') { W.mode = b.dataset.m; render(); return; }
@@ -1929,6 +2068,22 @@ document.addEventListener('click', async e => {
   if (a === 'cnext') { CAL.m++; if (CAL.m > 11) { CAL.m = 0; CAL.y++; } render(); return; }
   if (a === 'cday') { CAL.sel = b.dataset.d; render(); return; }
 
+  if (a === 'dcprev') { DCAL.m--; if (DCAL.m < 0) { DCAL.m = 11; DCAL.y--; } render(); return; }
+  if (a === 'dcnext') { DCAL.m++; if (DCAL.m > 11) { DCAL.m = 0; DCAL.y++; } render(); return; }
+  if (a === 'dcday') { DCAL.sel = b.dataset.d; render(); return; }
+
+  if (a === 'add_cal_ev') {
+    const txt = ($('cal_ev_inp')?.value || '').trim();
+    if (!txt) return;
+    S.dates = S.dates || [];
+    S.dates.push({ id: uid(), d: CAL.sel, t: txt });
+    saveAll(true); render(); toast('Añadido al calendario'); return;
+  }
+  if (a === 'del_cal_ev') {
+    S.dates = (S.dates || []).filter(x => x.id !== b.dataset.id);
+    saveAll(true); render(); return;
+  }
+
   if (a === 'pet') {
     const w = b.closest('.pw');
     w?.classList.remove('jump'); void w?.offsetWidth; w?.classList.add('jump');
@@ -1942,11 +2097,14 @@ document.addEventListener('click', async e => {
   if (a === 'addt') {
     const title = ($('t_n')?.value || '').trim();
     if (!title) return;
+    const hrs = Math.max(0, Number($('t_h')?.value || 0));
+    const mins = Math.max(0, Number($('t_m')?.value || 0));
+    const totalMins = Math.max(5, hrs * 60 + mins);
     S.tasks.push({
       id: uid(), t: title,
       s: $('t_s')?.value || '',
       p: Number($('t_p')?.value || 2),
-      m: Math.max(5, Number($('t_m')?.value || 20)),
+      m: totalMins,
       fixedTime: $('t_fix')?.value || '',
       done: false
     });
@@ -1977,7 +2135,7 @@ document.addEventListener('click', async e => {
           } else { TM.left = TM.tot; pts(5); }
           render();
         } else render();
-      }, 500);
+      }, 250);
     } else clearInterval(TM.iv);
     render(); return;
   }
@@ -1996,11 +2154,24 @@ document.addEventListener('click', async e => {
   if (a === 'sd') {
     const txt = ($('dmp')?.value || '').trim();
     if (!txt) return;
+    S.dumps = S.dumps || [];
     txt.split(/\n+/).map(x => x.trim()).filter(Boolean).forEach(line => {
-      S.tasks.push({ id: uid(), t: line, s: '', p: 2, m: 20, fixedTime: '', done: false });
+      S.dumps.unshift({ id: uid(), t: line, d: today() });
     });
-    S.dumps.unshift({ id: uid(), t: txt, d: today() });
-    OV = null; saveAll(true); renderOv(); render(); toast('Pasado a tus tareas'); return;
+    OV = null; saveAll(true); renderOv(); render(); toast('Guardado en Inicio'); return;
+  }
+  if (a === 'del_dump') {
+    S.dumps = (S.dumps || []).filter(x => x.id !== b.dataset.id);
+    saveAll(true); render(); return;
+  }
+  if (a === 'dump_to_task') {
+    const item = (S.dumps || []).find(x => x.id === b.dataset.id);
+    if (item) {
+      S.tasks.push({ id: uid(), t: item.t, s: '', p: 2, m: 20, fixedTime: '', done: false });
+      S.dumps = S.dumps.filter(x => x.id !== b.dataset.id);
+      saveAll(true); render(); toast('Pasado a tus tareas');
+    }
+    return;
   }
 
   if (a === 'addx') {
@@ -2133,8 +2304,8 @@ document.addEventListener('click', async e => {
       day: Number($('ex_d')?.value || 0),
       t: $('ex_t')?.value || '18:15',
       dur: Number($('ex_u')?.value || 60),
-      mgBefore: Number($('ex_b')?.value || 45),
-      mgAfter: Number($('ex_a')?.value || 40)
+      mgBefore: Number($('ex_b')?.value || 30),
+      mgAfter: Number($('ex_a')?.value || 30)
     });
     saveAll(true); render(); return;
   }
@@ -2169,7 +2340,6 @@ document.addEventListener('click', async e => {
     return;
   }
   if (a === 'req_notif') { requestNotifPermission(); return; }
-  if (a === 'test_out_notif') { fireExitSchoolNotification(true); return; }
   if (a === 'dl_backup') {
     const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -2183,6 +2353,7 @@ document.addEventListener('click', async e => {
     try {
       const parsed = JSON.parse($('imp_txt')?.value || '');
       S = normalizeState(parsed, curEmail);
+      S.setupDone = true;
       OV = null; saveAll(true); renderOv(); render(); toast('Respaldo importado');
     } catch { toast('JSON no válido'); }
     return;
@@ -2213,7 +2384,7 @@ document.addEventListener('input', e => {
   if (c === 'sc') { const s = S.subs.find(x => x.id === el.dataset.id); if (s) { s.c = el.value; saveAll(); render(); } }
   if (c === 'sw') {
     const s = S.subs.find(x => x.id === el.dataset.id);
-    if (s) { s[el.dataset.k] = Number(el.value) || 0; saveAll(); }
+    if (s) { s[el.dataset.k] = Math.max(0, Math.min(100, Number(el.value) || 0)); saveAll(); }
   }
   if (c === 'slot') { S.slots[Number(el.dataset.i)] = el.value; saveAll(); }
   if (c === 'exn') { const x = S.extras.find(y => y.id === el.dataset.id); if (x) { x.n = el.value; saveAll(); } }
@@ -2230,7 +2401,11 @@ document.addEventListener('change', e => {
   if (c === 'ob_g' || c === 'ob_sync') { syncOnboardingInputs(); if (c === 'ob_g') render(); return; }
   if (c === 'pr_course') { S.profile.course = el.value; saveAll(true); }
   if (c === 'pr_gender') { S.profile.gender = el.value; saveAll(true); render(); }
-  if (c === 'pr_sport') { S.profile.sportComp = el.value === 'si'; saveAll(true); }
+  if (c === 'pr_sport') {
+    S.profile.sportComp = el.value === 'si';
+    if (!S.profile.sportComp && DIA_SUB === 'basquet') DIA_SUB = 'normal';
+    saveAll(true); render();
+  }
   if (c === 'cell') {
     if (el.value) S.grid[el.dataset.k] = el.value; else delete S.grid[el.dataset.k];
     saveAll(true); render();
