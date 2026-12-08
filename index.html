@@ -664,6 +664,8 @@ function logStudyMinutes(mins, subId) {
   }
   const pl = S.currentPlace || 'Casa';
   S.placeStats[pl] = (S.placeStats[pl] || 0) + m;
+}
+
 function setupPWA() {
   try {
     if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
@@ -1513,6 +1515,8 @@ function viewHoy() {
       </div>
     </div>
   `;
+}
+
 function viewEstudio() {
   const activeTask = S.tasks.find(t => t.id === (TM.tid || S.tasks.find(x => !x.done)?.id));
   const dueReviews = (S.spacedReviews || []).filter(r => r.nextDate <= today());
@@ -2124,6 +2128,7 @@ function viewOrg() {
       `).join('')}
     </section>
   `;
+
   const gradesCard = `
     <section class="c">
       <div class="flex between flex-wrap mb2">
@@ -2334,6 +2339,8 @@ function viewBienestar() {
       </div>
     </div>
   `;
+}
+
 function viewLectura() {
   const doneBooks = (S.books || []).filter(b => b.done).length;
   const goal = Math.max(1, Number(S.bookGoal) || 12);
@@ -2621,6 +2628,8 @@ function viewDiario() {
       </div>
     `}
   `;
+}
+
 function viewRutina() {
   return `
     <div class="grid2">
@@ -3431,10 +3440,10 @@ document.addEventListener('change', e => {
     return;
   }
   if (c === 'eval_date') { S.evalDate = el.value; saveAll(); render(); return; }
-  if (c === 'tg_grp') { const g = S.groupProjects.find(x => x.id === el.dataset.id); if (g) { g.done = !!el.checked; saveAll(); render(); } return; }
-  if (c === 'tg_qhw') { const q = S.quickHomeworks.find(x => x.id === el.dataset.id); if (q) { q.done = !!el.checked; saveAll(); render(); } return; }
-  if (c === 'tg_duda') { const du = S.dudas.find(x => x.id === el.dataset.id); if (du) { du.resolved = !!el.checked; saveAll(); render(); } return; }
-  if (c === 'tg_ret') { const r = S.retakes.find(x => x.id === el.dataset.id); if (r) { r.done = !!el.checked; saveAll(); render(); } return; }
+  if (c === 'tg_grp') { const g = S.groupProjects.find(x => x.id === el.dataset.id); if (g) { g.done = !!el.checked; saveAll(); } return; }
+  if (c === 'tg_qhw') { const q = S.quickHomeworks.find(x => x.id === el.dataset.id); if (q) { q.done = !!el.checked; saveAll(); } return; }
+  if (c === 'tg_duda') { const du = S.dudas.find(x => x.id === el.dataset.id); if (du) { du.resolved = !!el.checked; saveAll(); } return; }
+  if (c === 'tg_ret') { const r = S.retakes.find(x => x.id === el.dataset.id); if (r) { r.done = !!el.checked; saveAll(); } return; }
   if (c === 'gr_sub_chg') {
     const sObj = S.subs.find(x => x.id === el.value);
     if (sObj && $('gr_part')) {
