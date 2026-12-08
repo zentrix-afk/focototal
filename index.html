@@ -18,7 +18,7 @@
 *,*:before,*:after{box-sizing:inherit}
 html,body{margin:0;min-height:100%;font-size:var(--fs,1rem);background:radial-gradient(900px 520px at 15% -10%,color-mix(in srgb,var(--ac) 18%,transparent),transparent 60%),var(--bg);background-attachment:fixed;color:var(--tx);font-family:'Nunito','Segoe UI',system-ui,sans-serif}
 h1,h2,h3,.fd{font-family:'Fredoka','Nunito',system-ui,sans-serif;margin:0}
-.app-wrap{max-width:1060px;margin:0 auto;padding:16px 16px 132px}
+.app-wrap{max-width:1080px;margin:0 auto;padding:16px 16px 132px}
 .c{background:var(--cd);border:1px solid var(--bd);border-radius:26px;padding:18px;margin-bottom:14px}
 .b{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--cd2);border:1px solid var(--bd);border-radius:999px;padding:9px 18px;font-size:.88rem;font-weight:800;color:var(--tx);cursor:pointer;transition:transform .15s,border-color .15s,background .15s}
 .b:active{transform:scale(.96)}.b:hover{border-color:var(--ac)}
@@ -35,7 +35,7 @@ input,select,textarea{background:var(--cd2);color:var(--tx);border:1px solid var
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-@media(max-width:560px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .flex{display:flex;align-items:center;gap:8px}.flex-wrap{flex-wrap:wrap}.between{justify-content:space-between}.flex1{flex:1;min-width:0}
 .mt2{margin-top:8px}.mt3{margin-top:12px}.mb2{margin-bottom:8px}.mb3{margin-bottom:12px}.wfull{width:100%}
 .tabular{font-variant-numeric:tabular-nums}
@@ -132,9 +132,9 @@ if (isFirebaseConfigured) {
   db = getFirestore(fbApp);
 }
 
-const DB_KEYS_LEGACY = ['focototal_accounts_v11', 'focototal_accounts_v9', 'focototal_accounts_v8', 'focototal_accounts_v7'];
-const DB_KEY = 'focototal_accounts_v12';
-const SES_KEY = 'focototal_session_v12';
+const DB_KEY = 'focototal_accounts_stable';
+const DB_KEYS_LEGACY = ['focototal_accounts_v12', 'focototal_accounts_v11', 'focototal_accounts_v9', 'focototal_accounts_v8', 'focototal_accounts_v7'];
+const SES_KEY = 'focototal_session_stable';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -267,6 +267,7 @@ function defaultData(email) {
     slots: ['08:00', '09:00', '10:00', '11:30', '12:30', '13:30'],
     grid: g,
     extras: [],
+    recurring: [],
     tasks: [], plan: null, exams: [], grades: [], matchLogs: [], examLogs: [],
     studyLog: {},
     templates: [
@@ -359,6 +360,7 @@ function normalizeState(rawData, email) {
   merged.slots = Array.isArray(merged.slots) && merged.slots.length ? merged.slots : base.slots;
   merged.grid = (rawData && typeof rawData.grid === 'object' && rawData.grid) ? rawData.grid : base.grid;
   merged.extras = Array.isArray(merged.extras) ? merged.extras : [];
+  merged.recurring = Array.isArray(merged.recurring) ? merged.recurring : [];
   merged.tasks = (Array.isArray(merged.tasks) ? merged.tasks : []).map(t => ({
     ...t,
     type: t.type || 'Estudio general',
@@ -425,6 +427,17 @@ function saveAll(immediate) {
     flushCloudSave(!!immediate);
   }
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && S && curEmail) {
+    saveAll(true);
+  }
+});
+window.addEventListener('pagehide', () => {
+  if (S && curEmail) {
+    saveAll(true);
+  }
+});
 
 async function attachCloudUser(user, isNewSignUp) {
   curUid = user.uid;
@@ -568,7 +581,7 @@ function syncOnboardingInputs() {
 }
 
 let T = 'hoy', NOTAS_SUB = 'notas', NOTAS_EVAL = 'all', DIA_SUB = 'normal', AJ = 'perf', OV = null, AL = null, BI = null, CONF = null;
-let CLEAN_MODE = false, MIN_MODE = false, SEARCH_Q = '';
+let CLEAN_MODE = false, MIN_MODE = false, SEARCH_Q = '', SIM_GRADE = 8.0;
 let CAL = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: today() };
 let DCAL = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: today() };
 let W = {
@@ -707,12 +720,26 @@ function subjectDistance(subId) {
 function generatePlan() {
   const now = new Date();
   const tStr = iso(now);
+  const todayWd = wdOf(now);
   const noSchoolToday = isNoSchoolToday();
   W.mode = noSchoolToday ? 'finde' : 'tarde';
 
   const bd = tm(S.bed);
   const days = [];
   const items = [];
+
+  (S.recurring || []).forEach(r => {
+    if (Number(r.day) === todayWd) {
+      const existsToday = S.tasks.some(t => t.recId === r.id && !t.done);
+      if (!existsToday) {
+        S.tasks.push({
+          id: uid(), recId: r.id, t: (r.kind ? r.kind + ': ' : '') + r.n,
+          s: r.s || '', type: 'Ejercicios / Práctica', optional: false,
+          p: 3, m: Number(r.dur) || 25, fixedTime: '', note: 'Entrega recurrente', subs: [], done: false
+        });
+      }
+    }
+  });
 
   let pending = S.tasks.filter(x => !x.done);
   if (MIN_MODE) {
@@ -1470,6 +1497,27 @@ function viewRut() {
       <button class="b bp wfull mt3" data-a="gen">✨ Generar pauta de hoy</button>
     </section>
 
+    <section class="c">
+      <h2 class="fd mb2" style="font-size:1.1rem">Entregas recurrentes</h2>
+      ${(S.recurring || []).map(r => `
+        <div class="row">
+          <span class="flex1"><strong>${esc(r.n)}</strong> <span class="mu" style="font-size:.78rem">(${esc(r.kind || 'Entrega')} · ${DL[Number(r.day) || 0]} · ${r.dur || 25}m)</span></span>
+          <button class="b bsm" data-a="del_rec" data-id="${r.id}">🗑️</button>
+        </div>
+      `).join('')}
+      <div class="g4 mt2">
+        <input id="rec_n" placeholder="Ej. Foro o práctica">
+        <select id="rec_k">
+          <option value="Entrega">Entrega</option>
+          <option value="Foro">Foro</option>
+          <option value="Práctica">Práctica</option>
+        </select>
+        <select id="rec_d">${DL.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select>
+        <input id="rec_m" type="number" min="5" max="180" value="25" placeholder="Min">
+      </div>
+      <button class="b bsm mt2" data-a="add_rec">+ Entrega recurrente</button>
+    </section>
+
     ${onlyTodayItems.length ? `
       <section class="c">
         <div class="flex between mb2">
@@ -1548,15 +1596,38 @@ function neededGradeForTarget(sId, evalFilter, targetGrade) {
     const pct = parseNum(p.pct) || 0;
     if (pct <= 0) continue;
     const matching = gs.filter(g => g.partId === p.id || (g.partName && g.partName.toLowerCase() === p.n.toLowerCase()));
-    if (matching.length) {
-      knownWeighted += (matching.reduce((a, b) => a + b.g, 0) / matching.length) * pct;
-    } else {
-      remainingWeight += pct;
-    }
+    if (matching.length) knownWeighted += (matching.reduce((a, b) => a + b.g, 0) / matching.length) * pct;
+    else remainingWeight += pct;
   }
   if (remainingWeight <= 0) return null;
   const totalW = knownWeighted + remainingWeight;
   return (tgt * totalW - knownWeighted) / remainingWeight;
+}
+
+function simulatedAvg(sId, evalFilter, simVal) {
+  const s = sub(sId);
+  const sv = parseNum(simVal);
+  if (isNaN(sv)) return null;
+  const gs = S.grades.filter(g => g.s === sId && (!evalFilter || evalFilter === 'all' || (g.ev || '1') === evalFilter));
+  const parts = s.parts || [];
+  if (!parts.length) {
+    const arr = [...gs.map(x => x.g), sv];
+    return arr.reduce((a, b) => a + b, 0) / arr.length;
+  }
+  let num = 0, den = 0;
+  for (const p of parts) {
+    const pct = parseNum(p.pct) || 0;
+    if (pct <= 0) continue;
+    const matching = gs.filter(g => g.partId === p.id || (g.partName && g.partName.toLowerCase() === p.n.toLowerCase()));
+    if (matching.length) {
+      num += (matching.reduce((a, b) => a + b.g, 0) / matching.length) * pct;
+      den += pct;
+    } else {
+      num += sv * pct;
+      den += pct;
+    }
+  }
+  return den > 0 ? num / den : null;
 }
 
 function viewNotas() {
@@ -1785,15 +1856,20 @@ function viewNotas() {
     </section>
 
     <section class="c">
-      <div class="flex between mb2">
+      <div class="flex between flex-wrap mb2">
         <h2 class="fd" style="font-size:1.15rem">Asignaturas y porcentajes</h2>
-        <span class="tag" style="background:var(--ac);color:#1a1530;font-size:.85rem">Media: ${globalAvg}</span>
+        <div class="flex" style="gap:6px;align-items:center">
+          <span class="mu" style="font-size:.76rem">Simular nota:</span>
+          <input type="text" inputmode="decimal" data-c="sim_grade" value="${SIM_GRADE}" style="width:62px;padding:4px 8px;font-size:.78rem">
+          <span class="tag" style="background:var(--ac);color:#1a1530;font-size:.85rem">Media: ${globalAvg}</span>
+        </div>
       </div>
       ${subAvgs.map(({ s, avg }) => {
         const parts = s.parts || [];
         const totPct = parts.reduce((acc, p) => acc + (parseNum(p.pct) || 0), 0);
         const filteredGrades = S.grades.filter(g => g.s === s.id && (NOTAS_EVAL === 'all' || (g.ev || '1') === NOTAS_EVAL));
         const need = neededGradeForTarget(s.id, NOTAS_EVAL, s.target);
+        const sim = simulatedAvg(s.id, NOTAS_EVAL, SIM_GRADE);
         return `
           <div class="c" style="background:var(--cd2);padding:12px;border-left:5px solid ${s.c}">
             <div class="flex between flex-wrap mb2">
@@ -1807,6 +1883,7 @@ function viewNotas() {
               <span class="mu">Objetivo:</span>
               <input type="text" inputmode="decimal" data-c="sub_target" data-id="${s.id}" value="${s.target ?? 7.5}" style="width:68px;padding:4px 8px;font-size:.78rem">
               ${need != null ? `<span class="tag" style="background:var(--cd);color:var(--ac)">Necesitas: ${need <= 0 ? '0 (ya cumplido)' : (need > 10 ? need.toFixed(1) + ' (>10)' : need.toFixed(1))}</span>` : ''}
+              ${sim != null ? `<span class="tag" style="background:var(--cd);color:var(--mu)">Con ${SIM_GRADE} → ${sim.toFixed(2)}</span>` : ''}
             </div>
             ${parts.map(p => `
               <div class="flex mb2" style="gap:6px">
@@ -2308,7 +2385,7 @@ function navIcon(k) {
     notas: '<path d="M22 9L12 4 2 9l10 5 10-5z"/><path d="M6 11.5V16c0 1.8 2.7 3.5 6 3.5s6-1.7 6-3.5v-4.5"/>',
     metas: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
     dia: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
-    ajus: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'
+    ajus: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1-2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'
   };
   return `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[k] || ''}</svg>`;
 }
@@ -2443,6 +2520,22 @@ document.addEventListener('click', async e => {
   }
 
   if (!S) return;
+
+  if (a === 'add_rec') {
+    const n = ($('rec_n')?.value || '').trim(); if (!n) return;
+    S.recurring = S.recurring || [];
+    S.recurring.push({
+      id: uid(), n,
+      kind: $('rec_k')?.value || 'Entrega',
+      day: Number($('rec_d')?.value || 0),
+      dur: Math.max(5, Number($('rec_m')?.value || 25))
+    });
+    saveAll(true); render(); return;
+  }
+  if (a === 'del_rec') {
+    S.recurring = (S.recurring || []).filter(x => x.id !== b.dataset.id);
+    saveAll(true); render(); return;
+  }
 
   if (a === 'tg_clean') { CLEAN_MODE = !CLEAN_MODE; render(); return; }
   if (a === 'tg_min_mode') { MIN_MODE = !MIN_MODE; render(); return; }
@@ -2971,6 +3064,7 @@ document.addEventListener('input', e => {
   const el = e.target, c = el.dataset.c;
   if (!c) return;
   if (c === 'search_q') { SEARCH_Q = el.value; render(); return; }
+  if (c === 'sim_grade') { const v = parseNum(el.value); if (!isNaN(v)) { SIM_GRADE = v; render(); } return; }
   if (c === 'ob_sync') { syncOnboardingInputs(); return; }
   if (c === 'breakMins') { S.breakMins = Math.max(3, Math.min(30, Number(el.value) || 10)); saveAll(); return; }
   if (c === 'pn') { S.pet.name = el.value; saveAll(); }
