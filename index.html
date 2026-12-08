@@ -1,3 +1,669 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15122a">
+<title>FocoTotal</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
+<style>
+:root{
+  --bg:#15122a;--cd:#211c3d;--cd2:#2d2751;--tx:#f6f3ff;--mu:#a9a1d1;--bd:#3b3468;--ac:#ffd166;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)
+}
+:root[data-theme="light"]{--bg:#f5f2ff;--cd:#ffffff;--cd2:#efeaff;--bd:#e0d9fa;--tx:#241d4a;--mu:#6f6896}
+:root[data-font="compact"]{--fs:0.92rem}
+:root[data-font="normal"]{--fs:1rem}
+:root[data-font="large"]{--fs:1.08rem}
+:root[data-reduce-motion="true"] *{animation:none!important;transition:none!important}
+*,*:before,*:after{box-sizing:inherit}
+html,body{margin:0;min-height:100%;font-size:var(--fs,1rem);background:radial-gradient(900px 520px at 15% -10%,color-mix(in srgb,var(--ac) 18%,transparent),transparent 60%),var(--bg);background-attachment:fixed;color:var(--tx);font-family:'Nunito','Segoe UI',system-ui,sans-serif}
+h1,h2,h3,.fd{font-family:'Fredoka','Nunito',system-ui,sans-serif;margin:0}
+.app-wrap{max-width:1120px;margin:0 auto;padding:16px 16px 132px}
+.c{background:var(--cd);border:1px solid var(--bd);border-radius:26px;padding:18px;margin-bottom:14px}
+.b{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--cd2);border:1px solid var(--bd);border-radius:999px;padding:9px 18px;font-size:.88rem;font-weight:800;color:var(--tx);cursor:pointer;transition:transform .15s,border-color .15s,background .15s}
+.b:active{transform:scale(.96)}.b:hover{border-color:var(--ac)}
+.bp{background:var(--ac);border-color:var(--ac);color:#1a1530}
+.bsm{padding:6px 12px;font-size:.78rem}
+input,select,textarea{background:var(--cd2);color:var(--tx);border:1px solid var(--bd);border-radius:16px;padding:9px 13px;width:100%;font-size:.88rem;font-family:inherit}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.mu{color:var(--mu)}.tag{display:inline-block;font-size:.72rem;font-weight:800;padding:2px 9px;border-radius:99px;margin-left:6px}
+.row{display:flex;align-items:center;gap:10px;padding:10px 13px;border-radius:18px;background:var(--cd2);margin-bottom:8px}
+.grid2{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:820px){.grid2{grid-template-columns:1fr 1fr;align-items:start}}
+.top-pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch}
+@media(max-width:640px){.top-pair{grid-template-columns:1fr}}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media(max-width:560px){.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.flex{display:flex;align-items:center;gap:8px}.flex-wrap{flex-wrap:wrap}.between{justify-content:space-between}.flex1{flex:1;min-width:0}
+.mt2{margin-top:8px}.mt3{margin-top:12px}.mb2{margin-bottom:8px}.mb3{margin-bottom:12px}.wfull{width:100%}
+.tabular{font-variant-numeric:tabular-nums}
+
+.nav{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;background:color-mix(in srgb,var(--cd) 92%,#0d0a1c);backdrop-filter:blur(12px);border:1px solid var(--bd);border-radius:999px;box-shadow:0 12px 32px #0008;padding:6px 8px}
+.nav-in{max-width:960px;margin:0 auto;display:grid;grid-template-columns:repeat(7,1fr);gap:2px;align-items:center}
+.nb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:.68rem;font-weight:800;padding:8px 4px;color:var(--tx);opacity:.78;border:0;background:transparent;border-radius:999px;cursor:pointer;transition:background .15s,color .15s,opacity .15s}
+.nb svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.nb.on{background:var(--ac);color:#1a1530;opacity:1}
+
+.fab{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:30;border-radius:999px;background:var(--ac);color:#1a1530;border:0;padding:11px 16px;font-weight:800;box-shadow:0 8px 24px #0006;display:flex;gap:6px;align-items:center;cursor:pointer}
+.ov{position:fixed;inset:0;z-index:50;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+.br{width:150px;height:150px;border-radius:50%;background:var(--ac);opacity:.85;margin:18px auto;animation:br 19s infinite}
+@keyframes br{0%{transform:scale(.55)}21%{transform:scale(1)}58%{transform:scale(1)}100%{transform:scale(.55)}}
+.pet,.pet *{transform-box:fill-box}.pet{width:148px;height:auto;overflow:visible;cursor:pointer}
+.pb{transform-origin:50% 100%;animation:breath 3.2s ease-in-out infinite}.ph{transform-origin:50% 100%;animation:bob 3.2s ease-in-out infinite}
+.pt{transform-origin:0% 100%;animation:wag 1.3s ease-in-out infinite}.pe{transform-origin:50% 100%;animation:ear 6s infinite}
+.pk{transform-origin:50% 50%;animation:blink 4.6s infinite}.pp{transform:translate(var(--px,0px),var(--py,0px));transition:transform .15s}
+.pw{position:relative;display:inline-flex;align-items:center;justify-content:center;animation:hop 9s infinite}.jump{animation:jump .7s}
+.ht{position:absolute;top:-10px;right:6px;animation:fl 1.4s forwards;pointer-events:none;font-size:1.15rem}
+@keyframes breath{50%{transform:scale(1.03,.97)}}@keyframes bob{50%{transform:translateY(-3px) rotate(1.2deg)}}
+@keyframes wag{50%{transform:rotate(14deg)}}@keyframes ear{0%,88%,100%{transform:rotate(0)}92%{transform:rotate(-9deg)}96%{transform:rotate(5deg)}}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
+@keyframes hop{0%,90%,100%{transform:translateY(0)}93%{transform:translateY(-12px)}96%{transform:translateY(0)}98%{transform:translateY(-4px)}}
+@keyframes jump{0%{transform:scale(1)}20%{transform:scale(1.1,.88)}50%{transform:translateY(-30px) scale(.94,1.1)}80%{transform:scale(1.1,.88)}100%{transform:scale(1)}}
+@keyframes fl{to{transform:translateY(-65px);opacity:0}}
+.bar-bg{height:9px;border-radius:99px;background:var(--cd2);overflow:hidden}
+.bar-fg{height:100%;border-radius:99px;background:var(--ac);transition:width .25s}
+
+.cal-mini-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-mini-day{height:32px;border-radius:11px;border:1.5px solid transparent;background:var(--cd2);color:var(--tx);font-weight:800;font-size:.76rem;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;padding:0;position:relative;transition:transform .1s,border-color .15s}
+.cal-mini-day:hover{border-color:var(--ac);transform:scale(1.04)}
+.cal-mini-day.sel{background:var(--ac);color:#1a1530}
+.cal-mini-day.tod{border-color:var(--ac)}
+.cal-mini-day.fest{background:color-mix(in srgb,#34d399 24%,var(--cd2));border-color:#34d399}
+.cal-mini-day.has-diary::after{content:'';width:5px;height:5px;border-radius:50%;background:#34d399;position:absolute;top:3px;right:4px}
+
+.ex-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:10px;margin-bottom:14px}
+.ex-sq{background:var(--cd2);border-radius:20px;padding:12px;border-top:5px solid var(--ac);display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+.wk-bars{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:96px;padding-top:8px}
+.wk-col{display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;gap:4px}
+.wk-bar{width:100%;max-width:28px;border-radius:8px 8px 4px 4px;background:var(--ac);min-height:4px;transition:height .2s}
+.hm-grid{display:flex;gap:3px;overflow-x:auto;padding-bottom:6px}
+.hm-col{display:flex;flex-direction:column;gap:3px}
+.hm-cell{width:12px;height:12px;border-radius:3px;background:var(--cd2)}
+.fc-card{background:var(--cd2);border:1px solid var(--bd);border-radius:20px;padding:18px;min-height:110px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;cursor:pointer}
+.wk-cols7{display:grid;grid-template-columns:repeat(7,minmax(120px,1fr));gap:8px;overflow-x:auto}
+.wk-day-box{background:var(--cd2);border-radius:16px;padding:10px;min-height:120px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:4px;text-align:center}
+@media print{
+  .nav,.fab,#toast,#ov,#al,header .flex{display:none!important}
+  body{background:#fff!important;color:#000!important}
+  .c{border:1px solid #ccc!important;background:#fff!important;color:#000!important}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+
+iframe#netlify-badge, a[href*="netlify.com/drop"] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+</style>
+</head>
+<body>
+<div id="app" class="app-wrap"></div>
+<button id="fabBtn" class="fab" data-a="dump" style="display:none">⚡ Volcado</button>
+<div id="ov"></div>
+<div id="al"></div>
+<div id="toast" style="position:fixed;left:0;right:0;top:12px;z-index:80;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {
+  getAuth,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  onAuthStateChanged,
+  signOut,
+  updatePassword
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  onSnapshot
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAO97_DYI-RrgP8p49BIGMhoNANq0OUzO4",
+  authDomain: "focototal-f746b.firebaseapp.com",
+  projectId: "focototal-f746b",
+  storageBucket: "focototal-f746b.firebasestorage.app",
+  messagingSenderId: "1051514863482",
+  appId: "1:1051514863482:web:54524bae627f75943a60c3"
+};
+
+const isFirebaseConfigured = firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith("TU_");
+let fbApp = null, auth = null, db = null, unsubDoc = null;
+if (isFirebaseConfigured) {
+  fbApp = initializeApp(firebaseConfig);
+  auth = getAuth(fbApp);
+  db = getFirestore(fbApp);
+}
+
+const DB_KEY = 'focototal_accounts_stable';
+const DB_KEYS_LEGACY = ['focototal_accounts_v12', 'focototal_accounts_v11', 'focototal_accounts_v9', 'focototal_accounts_v8', 'focototal_accounts_v7'];
+const SES_KEY = 'focototal_session_stable';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const pad = n => String(n).padStart(2, '0');
+const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const today = () => iso(new Date());
+const addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const wdOf = d => (d.getDay() + 6) % 7;
+const tm = s => { const [a, b] = (s || '15:00').split(':').map(Number); return (a || 0) * 60 + (b || 0); };
+const ft = m => { const x = ((m % 1440) + 1440) % 1440; return pad(Math.floor(x / 60)) + ':' + pad(x % 60); };
+const mmss = s => { const x = Math.max(0, Math.floor(s)); return pad(Math.floor(x / 60)) + ':' + pad(x % 60); };
+const fmtDur = mins => {
+  const m = Math.max(1, Number(mins) || 0);
+  const h = Math.floor(m / 60), rem = m % 60;
+  if (h && rem) return h + 'h ' + rem + 'm';
+  if (h) return h + 'h';
+  return rem + 'm';
+};
+const diffDays = d => Math.round((new Date(d + 'T00:00') - new Date(today() + 'T00:00')) / 864e5);
+const parseNum = v => {
+  if (typeof v === 'number') return v;
+  const n = Number(String(v ?? '').replace(',', '.').trim());
+  return Number.isFinite(n) ? n : NaN;
+};
+
+const DN = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const DL = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+const MN = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const STUDY_TYPES = ['Estudio general', 'Leer / Comprender', 'Esquema / Resumen', 'Ejercicios / Práctica', 'Simulacro'];
+const PROCRAST_REASONS = ['Cansancio o sueño', 'No sé por dónde empezar', 'Me falta material o apuntes', 'Distracción o móvil', 'Tema demasiado largo'];
+const STUDY_PLACES = ['Casa', 'Biblioteca', 'Academia'];
+const PET_ROOMS = [
+  { id: 'desk', n: 'Escritorio', bg: 'linear-gradient(180deg,#2a234d,#1b1634)' },
+  { id: 'forest', n: 'Bosque', bg: 'linear-gradient(180deg,#193b32,#10241f)' },
+  { id: 'space', n: 'Espacio', bg: 'linear-gradient(180deg,#161b40,#0a0c1f)' },
+  { id: 'beach', n: 'Playa', bg: 'linear-gradient(180deg,#18435e,#0f293b)' }
+];
+
+function gWord(g, f, m, nb) { return g === 'm' ? m : (g === 'nb' ? nb : f); }
+const gEnd = g => gWord(g, 'a', 'o', 'e');
+const gListo = g => gWord(g, 'lista', 'listo', 'liste');
+const gBienv = g => gWord(g, 'Bienvenida', 'Bienvenido', 'Bienvenide');
+const gConv = g => gWord(g, 'convocada', 'convocado', 'convocade');
+
+const PK = {
+  koala:  { n: 'Koala', c: '#9aa5b4', l: '#eef2f7', e: '#6c7787', nose: '#2d3142' },
+  nutria: { n: 'Nutria', c: '#8d5b4c', l: '#e8cbb8', e: '#5c3a30', nose: '#2b1d19' },
+  panda:  { n: 'Oso panda', c: '#ffffff', l: '#f4f4f8', e: '#252530', nose: '#252530' },
+  golden: { n: 'Golden retriever', c: '#e6b566', l: '#fff1d6', e: '#c79242', nose: '#3a2a24' }
+};
+
+const SH = [
+  { id: 'bw', n: 'Lazo', p: 15 }, { id: 'fl', n: 'Flor', p: 15 }, { id: 'cap', n: 'Gorra', p: 20 },
+  { id: 'hat', n: 'Sombrero', p: 20 }, { id: 'sc', n: 'Bufanda', p: 25 }, { id: 'bt', n: 'Pajarita', p: 25 },
+  { id: 'gl', n: 'Gafas de sol', p: 30 }, { id: 'hrt', n: 'Gafas corazón', p: 30 }, { id: 'md', n: 'Medalla', p: 35 },
+  { id: 'hp', n: 'Cascos', p: 40 }, { id: 'cp', n: 'Capa', p: 50 }, { id: 'cr', n: 'Corona', p: 60 },
+  { id: 'str', n: 'Estrellita', p: 20 }
+];
+const ACC_B = { cp: '<path d="M62 126L38 192Q100 208 162 192L138 126Z" fill="#ff5e7e"/>' };
+const ACC = {
+  cap: '<path d="M60 56C62 22 138 22 140 56Z" fill="#4f8cff"/><path d="M120 54H170Q174 54 172 59Q168 65 122 63Z" fill="#2f66d6"/>',
+  fl: '<g transform="translate(62 56)"><circle cy="-7" r="5" fill="#ff8fc8"/><circle cx="7" r="5" fill="#ff8fc8"/><circle cy="7" r="5" fill="#ff8fc8"/><circle cx="-7" r="5" fill="#ff8fc8"/><circle r="4.5" fill="#ffd23f"/></g>',
+  bt: '<g transform="translate(100 140)"><path d="M0 0L-19 -10L-19 10ZM0 0L19 -10L19 10Z" fill="#7c5cff"/><circle r="5" fill="#5a3fe0"/></g>',
+  md: '<path d="M88 134L95 152M112 134L105 152" stroke="#ff5e7e" stroke-width="5"/><circle cx="100" cy="162" r="9" fill="#ffd23f"/>',
+  hat: '<rect x="72" y="14" width="56" height="34" rx="7" fill="#6c5ce7"/><rect x="72" y="36" width="56" height="8" fill="#ff7eb6"/><rect x="58" y="46" width="84" height="10" rx="5" fill="#4b3fb5"/>',
+  gl: '<g stroke="#1b1b2f" stroke-width="3"><circle cx="76" cy="94" r="15" fill="#1b1b2fdd"/><circle cx="124" cy="94" r="15" fill="#1b1b2fdd"/><path d="M91 94h18"/></g>',
+  hrt: '<g fill="#ff5e9e" stroke="#fff" stroke-width="2"><path d="M76 105 C56 90 62 76 76 85 C90 76 96 90 76 105 Z"/><path d="M124 105 C104 90 110 76 124 85 C138 76 144 90 124 105 Z"/><path d="M91 90h18" stroke="#ff5e9e" stroke-width="3"/></g>',
+  cr: '<path d="M66 52L72 18L88 38L100 10L112 38L128 18L134 52Z" fill="#ffd23f" stroke="#e0a800" stroke-width="2.5"/>',
+  hp: '<path d="M45 92C42 20 158 20 155 92" stroke="#3a3560" stroke-width="7" fill="none"/><rect x="36" y="80" width="17" height="32" rx="8" fill="#ff7eb6"/><rect x="147" y="80" width="17" height="32" rx="8" fill="#ff7eb6"/>',
+  sc: '<path d="M60 128Q100 152 140 128L142 144Q100 168 58 144Z" fill="#3ecf8e"/><rect x="114" y="142" width="17" height="38" rx="7" fill="#2fb87a"/>',
+  bw: '<g transform="translate(140 54)"><path d="M0 0L-17 -11L-17 11ZM0 0L17 -11L17 11Z" fill="#ff5e7e"/><circle r="5.5" fill="#e63e60"/></g>',
+  str: '<path d="M148 34l3.2 6.6 7.3 1-5.3 5.1 1.3 7.2-6.5-3.4-6.5 3.4 1.3-7.2-5.3-5.1 7.3-1z" fill="#ffd166" stroke="#e0a800" stroke-width="1.5"/>'
+};
+
+function petSVG(k, onList, small, level = 1, tint = '') {
+  const baseP = PK[k] || PK.koala;
+  const p = Object.assign({}, baseP);
+  if (tint) p.c = tint;
+  const o = 'stroke="#0002" stroke-width="2"';
+  const pa = k === 'panda', ko = k === 'koala';
+  const ears = {
+    koala: `<circle class="pe" cx="46" cy="64" r="23" fill="${p.c}" ${o}/><circle cx="46" cy="64" r="13" fill="${p.l}"/><circle class="pe" cx="154" cy="64" r="23" fill="${p.c}" ${o}/><circle cx="154" cy="64" r="13" fill="${p.l}"/>`,
+    nutria: `<circle class="pe" cx="54" cy="60" r="14" fill="${p.c}" ${o}/><circle class="pe" cx="146" cy="60" r="14" fill="${p.c}" ${o}/>`,
+    panda: `<circle class="pe" cx="56" cy="54" r="18" fill="${p.e}"/><circle class="pe" cx="144" cy="54" r="18" fill="${p.e}"/>`,
+    golden: `<g transform="rotate(14 48 92)"><ellipse class="pe" cx="48" cy="92" rx="17" ry="33" fill="${p.e}"/></g><g transform="rotate(-14 152 92)"><ellipse class="pe" cx="152" cy="92" rx="17" ry="33" fill="${p.e}"/></g>`
+  }[k] || '';
+  const tail = {
+    koala: `<circle class="pt" cx="145" cy="170" r="11" fill="${p.l}"/>`,
+    nutria: `<path class="pt" d="M138 168C184 176 196 144 176 130" stroke="${p.e}" stroke-width="15" stroke-linecap="round" fill="none"/>`,
+    panda: `<circle class="pt" cx="146" cy="172" r="10" fill="${p.e}"/>`,
+    golden: `<path class="pt" d="M140 165C168 158 176 136 166 122" stroke="${p.c}" stroke-width="14" stroke-linecap="round" fill="none"/>`
+  }[k] || '';
+  const eye = x => `<g class="pk"><ellipse cx="${x}" cy="94" rx="8.5" ry="10.5" fill="#fff"/><g class="pp"><ellipse cx="${x}" cy="95" rx="6" ry="8" fill="#241b33"/><circle cx="${x-2}" cy="91" r="2.6" fill="#fff"/></g></g>`;
+  const nose = ko ? `<ellipse cx="100" cy="105" rx="11" ry="14" fill="${p.nose}"/>` : `<path d="M93 103Q100 98 107 103Q100 111 93 103Z" fill="${p.nose}"/>`;
+  const face = (pa ? `<ellipse cx="76" cy="94" rx="13" ry="16" fill="${p.e}" transform="rotate(20 76 94)"/><ellipse cx="124" cy="94" rx="13" ry="16" fill="${p.e}" transform="rotate(-20 124 94)"/>` : '')
+    + `<ellipse cx="100" cy="112" rx="22" ry="15" fill="${p.l}"/>`
+    + eye(76) + eye(124) + nose
+    + (k === 'golden' ? `<path d="M95 117Q100 131 105 117Z" fill="#ff7a95"/>` : '')
+    + `<path d="M100 113Q94 120 88 115M100 113Q106 120 112 115" stroke="#3a2a3a" stroke-width="2.2" fill="none" stroke-linecap="round"/>`
+    + `<ellipse cx="60" cy="108" rx="9" ry="6" fill="#ff7a9a" opacity=".45"/><ellipse cx="140" cy="108" rx="9" ry="6" fill="#ff7a9a" opacity=".45"/>`;
+  const on = onList || [];
+  const aura = level >= 3 ? `<circle cx="100" cy="118" r="78" fill="none" stroke="var(--ac)" stroke-width="2.5" stroke-dasharray="6 6" opacity=".6"/>` : '';
+  return `<svg class="${small ? '' : 'pet'}" ${small ? 'style="width:52px"' : ''} viewBox="0 -20 200 230" role="img" aria-label="Mascota">
+    <ellipse cx="100" cy="199" rx="56" ry="8" fill="#000" opacity=".18"/>
+    ${aura}
+    ${on.filter(x => ACC_B[x]).map(x => ACC_B[x]).join('')}${tail}
+    <g class="pb"><ellipse cx="100" cy="152" rx="46" ry="40" fill="${p.c}" ${o}/><ellipse cx="100" cy="158" rx="28" ry="28" fill="${p.l}" opacity=".9"/><ellipse cx="76" cy="190" rx="17" ry="10" fill="${pa ? p.e : p.c}" ${o}/><ellipse cx="124" cy="190" rx="17" ry="10" fill="${pa ? p.e : p.c}" ${o}/></g>
+    <g class="ph">${ears}<ellipse cx="100" cy="92" rx="56" ry="48" fill="${p.c}" ${o}/>${face}${on.filter(x => ACC[x]).map(x => ACC[x]).join('')}</g>
+  </svg>`;
+}
+
+const COURSES = [
+  '1º Primaria','2º Primaria','3º Primaria','4º Primaria','5º Primaria','6º Primaria',
+  '1º ESO','2º ESO','3º ESO','4º ESO',
+  '1º Bachillerato','2º Bachillerato',
+  'FP Grado Medio','FP Grado Superior',
+  'Universidad · 1º','Universidad · 2º','Universidad · 3º','Universidad · 4º / Máster'
+];
+
+function defaultSubs() {
+  return [
+    { id: 'm', n: 'Mates', c: '#5b9dff', hasEx: true, target: 7.5, weeklyHours: 3, teacher: '', room: '', officeHour: '', parts: [{ id: uid(), n: 'Exámenes', pct: 70 }, { id: uid(), n: 'Ejercicios / Cuaderno', pct: 30 }], syllabus: [], errors: [] },
+    { id: 'c', n: 'Castellano', c: '#ff6b6b', hasEx: true, target: 7.5, weeklyHours: 2.5, teacher: '', room: '', officeHour: '', parts: [{ id: uid(), n: 'Exámenes', pct: 50 }, { id: uid(), n: 'Expresión escrita', pct: 30 }, { id: uid(), n: 'Dossier / Lectura', pct: 20 }], syllabus: [], errors: [] },
+    { id: 'h', n: 'Historia', c: '#ffb347', hasEx: true, target: 7.5, weeklyHours: 2, teacher: '', room: '', officeHour: '', parts: [{ id: uid(), n: 'Exámenes', pct: 60 }, { id: uid(), n: 'Trabajos', pct: 40 }], syllabus: [], errors: [] },
+    { id: 'i', n: 'Inglés', c: '#34d399', hasEx: true, target: 7.5, weeklyHours: 2.5, teacher: '', room: '', officeHour: '', parts: [{ id: uid(), n: 'Exámenes', pct: 60 }, { id: 'uid2', n: 'Speaking / Writing', pct: 40 }], syllabus: [], errors: [] },
+    { id: 'l', n: 'Catalán', c: '#b79cff', hasEx: true, target: 7.5, weeklyHours: 2.5, teacher: '', room: '', officeHour: '', parts: [{ id: uid(), n: 'Exámenes', pct: 60 }, { id: uid(), n: 'Redacción / Otros', pct: 40 }], syllabus: [], errors: [] },
+    { id: 'f', n: 'Ed. Física', c: '#ff7eb6', hasEx: false, target: 8, weeklyHours: 1.5, teacher: '', room: '', officeHour: '', parts: [{ id: uid(), n: 'Pruebas / Práctica', pct: 100 }], syllabus: [], errors: [] }
+  ];
+}
+
+function defaultData(email) {
+  const g = {}, o = ['mmcil.', 'hilfc.', 'mlhci.', 'imchfl', 'lhmicf'];
+  o.forEach((r, d) => [...r].forEach((x, s) => { if (x !== '.') g[d + '-' + s] = x; }));
+  return {
+    email,
+    setupDone: false,
+    updatedAt: 0,
+    profile: { name: 'Alex', course: '4º ESO', age: 15, gender: 'f', sportComp: false, energy: 80, cutOffTarget: 10 },
+    theme: 'dark', ac: '#ffd166', fontScale: 'normal', reduceMotion: false,
+    bed: '22:30', out: '14:45', breakMins: 10,
+    subs: defaultSubs(),
+    slots: ['08:00', '09:00', '10:00', '11:30', '12:30', '13:30'],
+    grid: g,
+    extras: [],
+    recurring: [],
+    tasks: [], plan: null, exams: [], grades: [], matchLogs: [], examLogs: [],
+    studyLog: {},
+    feynmanNotes: [],
+    spacedReviews: [],
+    flashcards: [],
+    topicBreakdowns: [],
+    procrastinationLogs: [],
+    notTodayList: [],
+    timeComparisons: [],
+    currentPlace: 'Casa',
+    placeStats: { Casa: 0, Biblioteca: 0, Academia: 0 },
+    deskChecklist: { phone: false, water: false, clean: false, date: '' },
+    evalDate: '',
+    groupProjects: [],
+    quickHomeworks: [],
+    dudas: [],
+    absences: [],
+    loans: [],
+    retakes: [],
+    healthLog: {},
+    calmPhrases: ['Respira hondo, un paso a la vez', 'Ya has superado días difíciles antes', 'No tiene que ser perfecto, solo hecho'],
+    books: [],
+    bookGoal: 12,
+    mediaList: [],
+    vocabList: [],
+    quotes: [],
+    milestones: [],
+    streakShields: 1,
+    restCoins: 0,
+    fedCount: 0,
+    finance: { balance: 0, goalName: 'Ahorro', goalTarget: 200, tx: [] },
+    timeCapsules: [],
+    appPin: '',
+    homeTopCards: ['pet', 'calendar', 'routine'],
+    backups: [],
+    templates: [
+      { id: 'tpl1', name: 'Tarde tranquila', start: '16:00', minMode: false },
+      { id: 'tpl2', name: 'Tarde con poco tiempo', start: '17:00', minMode: true }
+    ],
+    goals: [{ id: 'o1', t: 'Sacarme el carnet', reward: 'Capricho pendiente', h: [{ t: 'Ahorrar para la moto', d: false }, { t: 'Apuntarme a la autoescuela', d: false }, { t: 'Aprobar el teórico', d: false }, { t: 'Aprobar el práctico', d: false }] }],
+    habits: [
+      { id: 'b1', n: 'Lavarme la cara', moment: 'Mañana', l: [], w: 7 },
+      { id: 'b2', n: 'Mochila lista', moment: 'Noche', l: [], w: 7 },
+      { id: 'b3', n: 'Salir a correr', moment: 'Tarde', l: [], w: 3 }
+    ],
+    diary: {}, dates: [], holidays: [], dumps: [], fired: {},
+    pet: { k: 'koala', name: 'Nube', pts: 30, own: [], on: [], room: 'desk', tint: '' }
+  };
+}
+
+let curUid = '', curEmail = '', S = null;
+let authMode = 'login', authBusy = false, loadingAccount = false, syncState = 'local';
+let saveTimer = null, applyingRemote = false;
+let isUnlocked = true;
+
+function readLocalCache(email) {
+  if (!email) return null;
+  const keysToCheck = [DB_KEY, ...DB_KEYS_LEGACY];
+  let best = null;
+  for (const k of keysToCheck) {
+    try {
+      const raw = localStorage.getItem(k);
+      const dbMap = raw ? JSON.parse(raw) : {};
+      const item = dbMap[email] || dbMap[email.toLowerCase()];
+      if (item && ((item.updatedAt || 0) >= (best?.updatedAt || 0))) best = item;
+    } catch {}
+  }
+  return best;
+}
+
+function writeLocalCache(email, data) {
+  if (!email) return;
+  try {
+    const raw = localStorage.getItem(DB_KEY);
+    const dbMap = raw ? JSON.parse(raw) : {};
+    dbMap[email] = data;
+    localStorage.setItem(DB_KEY, JSON.stringify(dbMap));
+  } catch {}
+}
+
+function hasExistingUserContent(d) {
+  if (!d) return false;
+  if (d.setupDone === true) return true;
+  if (d.profile && d.profile.name && d.profile.name !== 'Alex') return true;
+  if (Array.isArray(d.tasks) && d.tasks.length > 0) return true;
+  if (Array.isArray(d.extras) && d.extras.length > 0) return true;
+  if (Array.isArray(d.exams) && d.exams.length > 0) return true;
+  if (Array.isArray(d.grades) && d.grades.length > 0) return true;
+  if (Array.isArray(d.dumps) && d.dumps.length > 0) return true;
+  if (d.diary && Object.keys(d.diary).length > 0) return true;
+  if (Array.isArray(d.habits) && d.habits.some(h => h.l && h.l.length > 0)) return true;
+  return false;
+}
+
+function migrateSubParts(s) {
+  if (Array.isArray(s.parts) && s.parts.length) return s.parts;
+  const arr = [];
+  if (Number(s.wEx) > 0) arr.push({ id: uid(), n: 'Exámenes', pct: Number(s.wEx) });
+  if (Number(s.wDos) > 0) arr.push({ id: uid(), n: 'Dossier', pct: Number(s.wDos) });
+  if (Number(s.wOtr) > 0) arr.push({ id: uid(), n: 'Otros', pct: Number(s.wOtr) });
+  return arr.length ? arr : [{ id: uid(), n: 'Nota general', pct: 100 }];
+}
+
+function normalizeState(rawData, email) {
+  const base = defaultData(email);
+  const merged = Object.assign({}, base, rawData || {});
+  merged.email = email;
+  merged.breakMins = Number(merged.breakMins) || 10;
+  merged.fontScale = merged.fontScale || 'normal';
+  merged.reduceMotion = !!merged.reduceMotion;
+  merged.profile = Object.assign({}, base.profile, (rawData && rawData.profile) || {});
+  if (typeof merged.profile.sportComp !== 'boolean') {
+    merged.profile.sportComp = Array.isArray(rawData?.extras) && rawData.extras.some(x => /b[áa]squet|partido|competic/i.test(x?.n || ''));
+  }
+  merged.pet = Object.assign({}, base.pet, (rawData && rawData.pet) || {});
+  merged.pet.own = Array.isArray(merged.pet.own) ? merged.pet.own : [];
+  merged.pet.on = Array.isArray(merged.pet.on) ? merged.pet.on : [];
+  merged.pet.room = merged.pet.room || 'desk';
+  merged.pet.tint = merged.pet.tint || '';
+  merged.subs = (Array.isArray(merged.subs) && merged.subs.length ? merged.subs : base.subs).map(s => ({
+    ...s,
+    target: Number.isFinite(Number(s.target)) ? Number(s.target) : 7.5,
+    weeklyHours: Number.isFinite(Number(s.weeklyHours)) ? Number(s.weeklyHours) : 2,
+    teacher: s.teacher || '',
+    room: s.room || '',
+    officeHour: s.officeHour || '',
+    parts: migrateSubParts(s),
+    syllabus: Array.isArray(s.syllabus) ? s.syllabus : [],
+    errors: Array.isArray(s.errors) ? s.errors : []
+  }));
+  merged.slots = Array.isArray(merged.slots) && merged.slots.length ? merged.slots : base.slots;
+  merged.grid = (rawData && typeof rawData.grid === 'object' && rawData.grid) ? rawData.grid : base.grid;
+  merged.extras = Array.isArray(merged.extras) ? merged.extras : [];
+  merged.recurring = Array.isArray(merged.recurring) ? merged.recurring : [];
+  merged.tasks = (Array.isArray(merged.tasks) ? merged.tasks : []).map(t => ({
+    ...t,
+    type: t.type || 'Estudio general',
+    optional: !!t.optional,
+    note: t.note || '',
+    eisenhower: t.eisenhower || 'iu',
+    subs: Array.isArray(t.subs) ? t.subs : []
+  }));
+  merged.exams = (Array.isArray(merged.exams) ? merged.exams : []).map(e => ({
+    ...e,
+    kind: e.kind || 'Examen',
+    format: e.format || 'Desarrollo',
+    steps: Array.isArray(e.steps) ? e.steps : [
+      { id: uid(), t: 'Esquema / lectura activa', done: false },
+      { id: uid(), t: 'Ejercicios / práctica', done: false },
+      { id: uid(), t: 'Repaso final y errores', done: false }
+    ],
+    postSteps: Array.isArray(e.postSteps) ? e.postSteps : [
+      { id: uid(), t: 'Guardar examen corregido', done: false },
+      { id: uid(), t: 'Anotar fallos en banco de errores', done: false },
+      { id: uid(), t: 'Actualizar nota en boletín', done: false }
+    ]
+  }));
+  merged.grades = Array.isArray(merged.grades) ? merged.grades : [];
+  merged.matchLogs = Array.isArray(merged.matchLogs) ? merged.matchLogs : [];
+  merged.examLogs = Array.isArray(merged.examLogs) ? merged.examLogs : [];
+  merged.studyLog = (rawData && typeof rawData.studyLog === 'object' && rawData.studyLog) ? rawData.studyLog : {};
+  merged.feynmanNotes = Array.isArray(merged.feynmanNotes) ? merged.feynmanNotes : [];
+  merged.spacedReviews = Array.isArray(merged.spacedReviews) ? merged.spacedReviews : [];
+  merged.flashcards = Array.isArray(merged.flashcards) ? merged.flashcards : [];
+  merged.topicBreakdowns = Array.isArray(merged.topicBreakdowns) ? merged.topicBreakdowns : [];
+  merged.procrastinationLogs = Array.isArray(merged.procrastinationLogs) ? merged.procrastinationLogs : [];
+  merged.notTodayList = Array.isArray(merged.notTodayList) ? merged.notTodayList : [];
+  merged.timeComparisons = Array.isArray(merged.timeComparisons) ? merged.timeComparisons : [];
+  merged.currentPlace = merged.currentPlace || 'Casa';
+  merged.placeStats = Object.assign({ Casa: 0, Biblioteca: 0, Academia: 0 }, merged.placeStats || {});
+  merged.deskChecklist = Object.assign({ phone: false, water: false, clean: false, date: '' }, merged.deskChecklist || {});
+  merged.evalDate = merged.evalDate || '';
+  merged.groupProjects = Array.isArray(merged.groupProjects) ? merged.groupProjects : [];
+  merged.quickHomeworks = Array.isArray(merged.quickHomeworks) ? merged.quickHomeworks : [];
+  merged.dudas = Array.isArray(merged.dudas) ? merged.dudas : [];
+  merged.absences = Array.isArray(merged.absences) ? merged.absences : [];
+  merged.loans = Array.isArray(merged.loans) ? merged.loans : [];
+  merged.retakes = Array.isArray(merged.retakes) ? merged.retakes : [];
+  merged.healthLog = (rawData && typeof rawData.healthLog === 'object' && rawData.healthLog) ? rawData.healthLog : {};
+  merged.calmPhrases = Array.isArray(merged.calmPhrases) && merged.calmPhrases.length ? merged.calmPhrases : base.calmPhrases;
+  merged.books = Array.isArray(merged.books) ? merged.books : [];
+  merged.bookGoal = Number(merged.bookGoal) || 12;
+  merged.mediaList = Array.isArray(merged.mediaList) ? merged.mediaList : [];
+  merged.vocabList = Array.isArray(merged.vocabList) ? merged.vocabList : [];
+  merged.quotes = Array.isArray(merged.quotes) ? merged.quotes : [];
+  merged.milestones = Array.isArray(merged.milestones) ? merged.milestones : [];
+  merged.streakShields = Number.isFinite(Number(merged.streakShields)) ? Number(merged.streakShields) : 1;
+  merged.restCoins = Number(merged.restCoins) || 0;
+  merged.fedCount = Number(merged.fedCount) || 0;
+  merged.finance = Object.assign({ balance: 0, goalName: 'Ahorro', goalTarget: 200, tx: [] }, merged.finance || {});
+  merged.timeCapsules = Array.isArray(merged.timeCapsules) ? merged.timeCapsules : [];
+  merged.appPin = merged.appPin || '';
+  merged.homeTopCards = Array.isArray(merged.homeTopCards) && merged.homeTopCards.length ? merged.homeTopCards : ['pet', 'calendar', 'routine'];
+  merged.backups = Array.isArray(merged.backups) ? merged.backups : [];
+  merged.templates = Array.isArray(merged.templates) && merged.templates.length ? merged.templates : base.templates;
+  merged.goals = Array.isArray(merged.goals) ? merged.goals : base.goals;
+  merged.habits = (Array.isArray(merged.habits) ? merged.habits : base.habits).map(h => ({ ...h, moment: h.moment || 'Día' }));
+  merged.diary = (rawData && typeof rawData.diary === 'object' && rawData.diary) ? rawData.diary : {};
+  merged.dates = Array.isArray(merged.dates) ? merged.dates : [];
+  merged.holidays = Array.isArray(merged.holidays) ? merged.holidays : [];
+  merged.dumps = Array.isArray(merged.dumps) ? merged.dumps : [];
+  merged.fired = (rawData && typeof rawData.fired === 'object' && rawData.fired) ? rawData.fired : {};
+  if (hasExistingUserContent(merged)) merged.setupDone = true;
+  return merged;
+}
+
+function pushVersionBackup() {
+  if (!S) return;
+  S.backups = S.backups || [];
+  const topTs = S.backups[0]?.ts || 0;
+  if (Date.now() - topTs > 3600000) {
+    const snap = JSON.parse(JSON.stringify(S));
+    delete snap.backups;
+    S.backups.unshift({ id: uid(), ts: Date.now(), label: new Date().toLocaleString('es-ES'), data: snap });
+    S.backups = S.backups.slice(0, 3);
+  }
+}
+
+async function flushCloudSave(immediate) {
+  if (!curEmail || !S || !db || !curUid || applyingRemote) return;
+  const doWrite = async () => {
+    try {
+      await setDoc(doc(db, 'users', curUid), JSON.parse(JSON.stringify(S)));
+      syncState = 'synced';
+      const b2 = $('syncBadge');
+      if (b2) b2.textContent = '☁️ Sincronizado';
+    } catch (err) {
+      console.error('Error guardando en Firestore:', err);
+      syncState = 'error';
+      const b2 = $('syncBadge');
+      if (b2) b2.textContent = '⚠️ Sin nube';
+      toast('Error guardando en la nube: ' + (err?.code || err?.message || 'sin permisos'));
+    }
+  };
+  clearTimeout(saveTimer);
+  if (immediate) await doWrite();
+  else saveTimer = setTimeout(doWrite, 200);
+}
+
+function saveAll(immediate) {
+  if (!curEmail || !S || applyingRemote) return;
+  pushVersionBackup();
+  S = normalizeState(S, curEmail);
+  S.updatedAt = Date.now();
+  writeLocalCache(curEmail, S);
+  if (db && curUid) {
+    syncState = 'syncing';
+    const badge = $('syncBadge');
+    if (badge) badge.textContent = '⏳ Guardando...';
+    flushCloudSave(!!immediate);
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && S && curEmail) saveAll(true);
+});
+window.addEventListener('pagehide', () => {
+  if (S && curEmail) saveAll(true);
+});
+
+async function attachCloudUser(user, isNewSignUp) {
+  curUid = user.uid;
+  curEmail = (user.email || '').toLowerCase();
+  loadingAccount = true;
+  authBusy = false;
+  render();
+
+  if (unsubDoc) { unsubDoc(); unsubDoc = null; }
+  const ref = doc(db, 'users', curUid);
+
+  try {
+    const snap = await getDoc(ref);
+    const cached = readLocalCache(curEmail);
+    applyingRemote = true;
+    if (snap.exists()) {
+      const cloudData = snap.data();
+      if (cached && (cached.updatedAt || 0) > (cloudData.updatedAt || 0) && hasExistingUserContent(cached)) {
+        S = normalizeState(cached, curEmail);
+        applyingRemote = false;
+        await flushCloudSave(true);
+      } else {
+        S = normalizeState(cloudData, curEmail);
+        writeLocalCache(curEmail, S);
+        applyingRemote = false;
+      }
+      syncState = 'synced';
+    } else if (cached && hasExistingUserContent(cached)) {
+      S = normalizeState(cached, curEmail);
+      applyingRemote = false;
+      await flushCloudSave(true);
+      syncState = 'synced';
+    } else {
+      S = defaultData(curEmail);
+      S.setupDone = !isNewSignUp;
+      S.updatedAt = Date.now();
+      applyingRemote = false;
+      await setDoc(ref, JSON.parse(JSON.stringify(S)));
+      syncState = 'synced';
+    }
+    isUnlocked = !S.appPin;
+  } catch (err) {
+    applyingRemote = false;
+    console.error('Error leyendo cuenta en Firestore:', err);
+    const cached = readLocalCache(curEmail);
+    S = normalizeState(cached, curEmail);
+    if (!isNewSignUp) S.setupDone = true;
+    isUnlocked = !S.appPin;
+    syncState = 'error';
+    toast('No se pudo cargar de la nube: ' + (err?.code || err?.message || 'error'));
+  }
+
+  loadingAccount = false;
+  render();
+  checkSmartNotifications();
+
+  unsubDoc = onSnapshot(ref, snap => {
+    if (!snap.exists()) return;
+    const cloudData = snap.data();
+    const localTs = S?.updatedAt || 0;
+    const cloudTs = cloudData.updatedAt || 0;
+    if (cloudTs > localTs) {
+      applyingRemote = true;
+      S = normalizeState(cloudData, curEmail);
+      writeLocalCache(curEmail, S);
+      syncState = 'synced';
+      applyingRemote = false;
+      render();
+      checkSmartNotifications();
+    }
+  }, err => {
+    console.error('Error en tiempo real Firestore:', err);
+    syncState = 'error';
+    const b2 = $('syncBadge');
+    if (b2) b2.textContent = '⚠️ Sin nube';
+  });
+}
+
+let pendingIsSignUp = false;
+if (auth) {
+  onAuthStateChanged(auth, user => {
+    if (user) {
+      const signUpFlag = pendingIsSignUp;
+      pendingIsSignUp = false;
+      attachCloudUser(user, signUpFlag);
+    } else {
+      if (unsubDoc) { unsubDoc(); unsubDoc = null; }
+      curUid = ''; curEmail = ''; S = null;
+      authBusy = false; loadingAccount = false;
+      render();
+    }
+  });
+} else {
+  try {
+    const saved = localStorage.getItem(SES_KEY);
+    if (saved) {
+      curEmail = saved;
+      S = normalizeState(readLocalCache(saved), saved);
+      isUnlocked = !S.appPin;
+    }
+  } catch {}
+}
+
+function logStudyMinutes(mins, subId) {
+  if (!S || !mins || mins <= 0) return;
+  const tStr = today();
+  const m = Math.round(mins);
+  S.studyLog[tStr] = (S.studyLog[tStr] || 0) + m;
+  if (subId) {
+    S.studyLog['sub_' + subId + '_' + tStr] = (S.studyLog['sub_' + subId + '_' + tStr] || 0) + m;
+  }
+  const pl = S.currentPlace || 'Casa';
+  S.placeStats[pl] = (S.placeStats[pl] || 0) + m;
 function setupPWA() {
   try {
     if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
@@ -847,7 +1513,7 @@ function viewHoy() {
       </div>
     </div>
   `;
-}function viewEstudio() {
+function viewEstudio() {
   const activeTask = S.tasks.find(t => t.id === (TM.tid || S.tasks.find(x => !x.done)?.id));
   const dueReviews = (S.spacedReviews || []).filter(r => r.nextDate <= today());
   const cardsFiltered = FC_DECK === 'all' ? (S.flashcards || []) : (S.flashcards || []).filter(c => c.subId === FC_DECK);
@@ -1457,7 +2123,8 @@ function viewOrg() {
         </div>
       `).join('')}
     </section>
-  `;const gradesCard = `
+  `;
+  const gradesCard = `
     <section class="c">
       <div class="flex between flex-wrap mb2">
         <h2 class="fd" style="font-size:1.15rem">Boletín y notas ${globalAvg !== null ? `<span class="tag" style="background:var(--ac);color:#1a1530">Media: ${globalAvg.toFixed(2)}</span>` : ''}</h2>
@@ -1667,7 +2334,7 @@ function viewBienestar() {
       </div>
     </div>
   `;
-}function viewLectura() {
+function viewLectura() {
   const doneBooks = (S.books || []).filter(b => b.done).length;
   const goal = Math.max(1, Number(S.bookGoal) || 12);
   const pct = Math.min(100, Math.round((doneBooks / goal) * 100));
@@ -1954,7 +2621,7 @@ function viewDiario() {
       </div>
     `}
   `;
-}function viewRutina() {
+function viewRutina() {
   return `
     <div class="grid2">
       <section class="c">
